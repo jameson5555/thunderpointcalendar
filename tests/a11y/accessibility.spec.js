@@ -251,6 +251,7 @@ test('mobile navigation exposes state, closes with Escape, and does not overflow
     const scrim = page.locator('[data-mobile-menu-scrim]');
     await expect(scrim).toBeVisible();
     await expect(page.locator('[data-mobile-menu-panel]')).toBeVisible();
+    await expect(page.locator('[data-mobile-menu-panel]')).toHaveCSS('opacity', '1');
     await expect(page.getByRole('heading', { name: 'Go to' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add Thunderpoint to your phone' })).toBeVisible();
@@ -412,14 +413,17 @@ test('approved text color pairs meet normal-text contrast', async () => {
         ['#1A8C91', '#17120F'],
         ['#E7A30F', '#17120F'],
         ['#6F7429', '#FFFDF5'],
-        ['#913C19', '#F4E8CD'],
-        ['#147277', '#F4E8CD'],
-        ['#5F4838', '#F4E8CD'],
-        ['#4E3B2E', '#D9C89E'],
-        ['#4E3B2E', '#E4D6B3'],
-        ['#4E3B2E', '#D5C08D'],
-        ['#6F5540', '#E2D2AB'],
-        ['#6F5540', '#F4E8CD'],
+        ['#913C19', '#EFE6D5'],
+        ['#147277', '#EFE6D5'],
+        ['#513E32', '#F4E8CD'],
+        ['#3F3027', '#F4E8CD'],
+        ['#49392E', '#CFC2AB'],
+        ['#49392E', '#DDD4C5'],
+        ['#49392E', '#CBBDA5'],
+        ['#6A5544', '#EEE5D7'],
+        ['#875F09', '#EEE5D7'],
+        ['#6A5544', '#EFE6D5'],
+        ['#6A5544', '#FFFBF3'],
     ];
     const luminance = (hex) => {
         const channels = hex.match(/[a-f\d]{2}/gi).map((value) => Number.parseInt(value, 16) / 255)

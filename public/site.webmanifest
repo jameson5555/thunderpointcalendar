@@ -6,8 +6,8 @@
     "start_url": "/dashboard",
     "scope": "/",
     "display": "standalone",
-    "background_color": "#d9c89e",
-    "theme_color": "#d9c89e",
+    "background_color": "#cfc2ab",
+    "theme_color": "#cfc2ab",
     "icons": [
         {
             "src": "/icons/thunderpoint-192.png",

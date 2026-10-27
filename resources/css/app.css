@@ -6,20 +6,20 @@
 
 @layer base {
 	:root {
-		--tp-paper: #d9c89e;
+		--tp-paper: #cfc2ab;
 		--tp-paper-soft: #f4e8cd;
-		--tp-canvas-start: #e4d6b3;
-		--tp-canvas-end: #d5c08d;
-		--tp-shell: rgba(226, 210, 171, 0.97);
-		--tp-nav: rgba(244, 232, 205, 0.96);
-		--tp-surface: rgba(255, 252, 245, 0.94);
-		--tp-surface-raised: rgba(253, 251, 247, 0.96);
-		--tp-surface-muted: rgba(247, 240, 215, 0.76);
-		--tp-control: rgba(255, 248, 235, 0.94);
-		--tp-ink: #4e3b2e;
-		--tp-muted: #6f5540;
-		--tp-brown: #5f4838;
-		--tp-brown-strong: #49372b;
+		--tp-canvas-start: #ddd4c5;
+		--tp-canvas-end: #cbbda5;
+		--tp-shell: #eee5d7;
+		--tp-nav: #f1e9dc;
+		--tp-surface: #fffbf3;
+		--tp-surface-raised: #fffdf8;
+		--tp-surface-muted: #efe6d5;
+		--tp-control: #fffcf6;
+		--tp-ink: #49392e;
+		--tp-muted: #6a5544;
+		--tp-brown: #513e32;
+		--tp-brown-strong: #3f3027;
 		--tp-orange: #ed7009;
 		--tp-teal: #1a8c91;
 		--tp-teal-strong: #147277;
@@ -37,7 +37,7 @@
 		--tp-text-accent: #875f09;
 		--tp-status: #147277;
 		--tp-error: #913c19;
-		--tp-link: #5f4838;
+		--tp-link: var(--tp-brown);
 		--tp-surface-border: #a44e06;
 		--tp-surface-action: var(--tp-ember);
 		--tp-surface-booking: var(--tp-sand);
@@ -390,7 +390,7 @@
 	border: 1px solid var(--tp-border-strong);
 	border-radius: 1.25rem;
 	background: var(--tp-surface-raised);
-	box-shadow: 0 14px 32px rgba(95, 72, 56, 0.18);
+	box-shadow: var(--tp-shadow);
 }
 
 .tp-vanilla-calendar [data-vc='calendar'] {
