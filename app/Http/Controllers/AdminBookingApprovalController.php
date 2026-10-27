@@ -2,23 +2,20 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\BookingActivityLog;
 use App\Models\Booking;
+use App\Models\BookingActivityLog;
 use App\Services\BookingGroupService;
 use App\Services\BookingNotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class AdminBookingApprovalController extends Controller
 {
     public function __construct(
         private readonly BookingNotificationService $notifications,
         private readonly BookingGroupService $bookingGroups,
-    )
-    {
-    }
+    ) {}
 
     public function __invoke(Request $request, string $bookingGroup): RedirectResponse
     {
@@ -32,7 +29,7 @@ class AdminBookingApprovalController extends Controller
 
         abort_if($accessibleAreaIds->isEmpty(), 403);
 
-        $approvedBookings = DB::transaction(function () use ($bookingGroup, $accessibleAreaIds, $user) {
+        $approvedBookings = $this->bookingGroups->withBookingLock(function () use ($bookingGroup, $accessibleAreaIds, $user) {
             $bookings = Booking::query()
                 ->with(['livingArea', 'creator'])
                 ->where('booking_group', $bookingGroup)

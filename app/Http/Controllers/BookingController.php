@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\BookingPaymentUpdateRequest;
 use App\Http\Requests\BookingStoreRequest;
 use App\Http\Requests\DraftBookingUpdateRequest;
-use App\Models\BookingActivityLog;
 use App\Models\Booking;
+use App\Models\BookingActivityLog;
 use App\Models\LivingArea;
 use App\Models\User;
 use App\Services\BookingGroupService;
@@ -20,9 +20,7 @@ class BookingController extends Controller
     public function __construct(
         private readonly BookingGroupService $bookingGroups,
         private readonly BookingNotificationService $notifications,
-    )
-    {
-    }
+    ) {}
 
     public function store(BookingStoreRequest $request): RedirectResponse
     {
@@ -147,31 +145,33 @@ class BookingController extends Controller
 
     public function updatePayment(BookingPaymentUpdateRequest $request, string $bookingGroup): RedirectResponse
     {
-        $bookings = Booking::query()
-            ->where('booking_group', $bookingGroup)
-            ->where('created_by', $request->user()->id)
-            ->get();
+        $this->bookingGroups->withBookingLock(function () use ($request, $bookingGroup): void {
+            $bookings = Booking::query()
+                ->where('booking_group', $bookingGroup)
+                ->where('created_by', $request->user()->id)
+                ->get();
 
-        abort_if($bookings->isEmpty(), 404);
+            abort_if($bookings->isEmpty(), 404);
 
-        if ($bookings->contains(fn (Booking $booking) => $booking->status !== Booking::STATUS_DRAFT)) {
-            throw ValidationException::withMessages([
-                'payment_method' => 'Only draft bookings can update payment details.',
-            ]);
-        }
+            if ($bookings->contains(fn (Booking $booking) => $booking->status !== Booking::STATUS_DRAFT)) {
+                throw ValidationException::withMessages([
+                    'payment_method' => 'Only draft bookings can update payment details.',
+                ]);
+            }
 
-        $validated = $request->validated();
-        $paymentMethod = $validated['payment_method'];
-        $paymentReference = $validated['payment_reference'] ?? null;
-        $paymentStatus = $this->bookingGroups->resolvePaymentStatus($paymentMethod, $paymentReference);
+            $validated = $request->validated();
+            $paymentMethod = $validated['payment_method'];
+            $paymentReference = $validated['payment_reference'] ?? null;
+            $paymentStatus = $this->bookingGroups->resolvePaymentStatus($paymentMethod, $paymentReference);
 
-        Booking::query()
-            ->where('booking_group', $bookingGroup)
-            ->update([
-                'payment_method' => $paymentMethod,
-                'payment_reference' => $paymentReference,
-                'payment_status' => $paymentStatus,
-            ]);
+            Booking::query()
+                ->where('booking_group', $bookingGroup)
+                ->update([
+                    'payment_method' => $paymentMethod,
+                    'payment_reference' => $paymentReference,
+                    'payment_status' => $paymentStatus,
+                ]);
+        });
 
         return redirect()
             ->route('dashboard')

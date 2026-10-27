@@ -58,6 +58,7 @@ class RegistrationTest extends TestCase
             'approved_at' => null,
         ]);
 
+        $this->deliverQueuedNotifications();
         Mail::assertSent(UserRegistrationPendingApprovalMail::class, 1);
         Mail::assertSent(UserRegistrationPendingApprovalMail::class, fn (UserRegistrationPendingApprovalMail $mail) => $mail->hasTo($approvedAdmin->email));
         Mail::assertNotSent(UserRegistrationPendingApprovalMail::class, fn (UserRegistrationPendingApprovalMail $mail) => $mail->hasTo('pending-admin@example.com'));

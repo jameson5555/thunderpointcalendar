@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Mail\BookingApprovedMail;
 use App\Mail\DraftBookingSubmittedMail;
-use App\Models\BookingActivityLog;
 use App\Models\Booking;
+use App\Models\BookingActivityLog;
 use App\Models\LivingArea;
 use App\Models\NotificationLog;
 use App\Models\User;
@@ -207,6 +207,7 @@ class AdminBookingApprovalTest extends TestCase
 
         $response->assertRedirect(route('admin.index', absolute: false));
 
+        $this->deliverQueuedNotifications();
         Mail::assertSent(BookingApprovedMail::class, fn (BookingApprovedMail $mail) => $mail->hasTo($guest->email));
 
         $this->assertSame(2, BookingActivityLog::query()->where('booking_group', 'notify-approval-group')->where('action', 'booking_approved')->count());
@@ -283,6 +284,7 @@ class AdminBookingApprovalTest extends TestCase
             'approved_by' => null,
         ]);
         $this->assertSame(2, BookingActivityLog::query()->where('action', 'draft_submitted')->where('actor_id', $admin->id)->count());
+        $this->deliverQueuedNotifications();
         Mail::assertSent(DraftBookingSubmittedMail::class, fn (DraftBookingSubmittedMail $mail) => $mail->hasTo($admin->email));
         $this->assertSame(1, NotificationLog::query()->where('notification_type', 'draft_submitted')->count());
     }

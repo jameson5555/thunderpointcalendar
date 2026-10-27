@@ -5,8 +5,9 @@ namespace App\Services;
 use App\Models\Booking;
 use App\Models\LivingArea;
 use App\Models\User;
-use Carbon\CarbonInterface;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -14,12 +15,25 @@ use Illuminate\Validation\ValidationException;
 
 class BookingGroupService
 {
+    public function withBookingLock(Closure $callback): mixed
+    {
+        return DB::transaction(function () use ($callback) {
+            // Four shared area rows give every booking writer the same lock order.
+            // SQLite ignores FOR UPDATE, so acquire its write lock before reading.
+            if (DB::connection()->getDriverName() === 'sqlite') {
+                DB::table('living_areas')->update(['display_order' => DB::raw('display_order')]);
+            } else {
+                LivingArea::query()->orderBy('id')->lockForUpdate()->get();
+            }
+
+            return $callback();
+        }, 5);
+    }
+
     public function create(User $user, Collection $livingAreas, array $attributes, string $status = Booking::STATUS_DRAFT, ?User $approvedBy = null): Collection
     {
         $startDate = CarbonImmutable::parse($attributes['start_date']);
         $endDate = CarbonImmutable::parse($attributes['end_date']);
-
-        $this->ensureAreasAreAvailable($livingAreas, $startDate, $endDate);
 
         $amountCents = $this->calculateAmountCents($user, $livingAreas, $startDate, $endDate);
         $paymentMethod = $attributes['payment_method'] ?? 'pay_later';
@@ -28,7 +42,9 @@ class BookingGroupService
         $groupCode = (string) Str::uuid();
         $createdBookingIds = [];
 
-        DB::transaction(function () use ($user, $livingAreas, $attributes, $startDate, $endDate, $amountCents, $paymentMethod, $paymentReference, $paymentStatus, $groupCode, $status, $approvedBy, &$createdBookingIds): void {
+        $this->withBookingLock(function () use ($user, $livingAreas, $attributes, $startDate, $endDate, $amountCents, $paymentMethod, $paymentReference, $paymentStatus, $groupCode, $status, $approvedBy, &$createdBookingIds): void {
+            $this->ensureAreasAreAvailable($livingAreas, $startDate, $endDate);
+            $createdBookingIds = [];
             foreach ($livingAreas as $livingArea) {
                 $booking = Booking::create([
                     'booking_group' => $groupCode,
@@ -62,14 +78,13 @@ class BookingGroupService
         $startDate = CarbonImmutable::parse($attributes['start_date']);
         $endDate = CarbonImmutable::parse($attributes['end_date']);
 
-        $this->ensureAreasAreAvailable($livingAreas, $startDate, $endDate);
-
         $amountCents = $this->calculateAmountCents($user, $livingAreas, $startDate, $endDate);
         $paymentMethod = $attributes['payment_method'] ?? 'pay_later';
         $paymentReference = $attributes['payment_reference'] ?? null;
         $paymentStatus = $this->resolvePaymentStatus($paymentMethod, $paymentReference);
 
-        DB::transaction(function () use ($user, $bookingGroup, $livingAreas, $attributes, $startDate, $endDate, $amountCents, $paymentMethod, $paymentReference, $paymentStatus): void {
+        $this->withBookingLock(function () use ($user, $bookingGroup, $livingAreas, $attributes, $startDate, $endDate, $amountCents, $paymentMethod, $paymentReference, $paymentStatus): void {
+            $this->ensureAreasAreAvailable($livingAreas, $startDate, $endDate);
             $existingBookings = Booking::query()
                 ->where('booking_group', $bookingGroup)
                 ->lockForUpdate()
@@ -105,6 +120,7 @@ class BookingGroupService
 
                 if ($existingBooking) {
                     $existingBooking->forceFill($values)->save();
+
                     continue;
                 }
 
@@ -134,9 +150,8 @@ class BookingGroupService
         $startDate = CarbonImmutable::parse($attributes['start_date']);
         $endDate = CarbonImmutable::parse($attributes['end_date']);
 
-        $this->ensureAreasAreAvailable($livingAreas, $startDate, $endDate, $bookingGroup);
-
-        DB::transaction(function () use ($actor, $bookingGroup, $livingAreas, $attributes, $startDate, $endDate): void {
+        $this->withBookingLock(function () use ($actor, $bookingGroup, $livingAreas, $attributes, $startDate, $endDate): void {
+            $this->ensureAreasAreAvailable($livingAreas, $startDate, $endDate, $bookingGroup);
             $existingBookings = Booking::query()
                 ->where('booking_group', $bookingGroup)
                 ->lockForUpdate()
@@ -148,9 +163,13 @@ class BookingGroupService
                 $existingBookings->every(fn (Booking $booking) => $booking->status === Booking::STATUS_ACTIVE),
                 403,
             );
+            abort_unless(
+                $existingBookings->every(fn (Booking $booking) => $actor->managesArea($booking->living_area_id)),
+                403,
+            );
 
             $originalBooking = $existingBookings->first();
-            $creator = User::query()->findOrFail($originalBooking->created_by);
+            $creator = $originalBooking->creator ?? new User(['site_role' => 'standard']);
             $amountCents = $this->calculateAmountCents($creator, $livingAreas, $startDate, $endDate);
             $paymentMethod = $attributes['payment_method'] ?? 'pay_later';
             $paymentReference = $attributes['payment_reference'] ?? null;
@@ -176,6 +195,7 @@ class BookingGroupService
 
                 if ($existingBooking) {
                     $existingBooking->forceFill($values)->save();
+
                     continue;
                 }
 
@@ -221,8 +241,7 @@ class BookingGroupService
         CarbonInterface|string $startDate,
         CarbonInterface|string $endDate,
         ?string $exceptBookingGroup = null,
-    ): void
-    {
+    ): void {
         $conflictQuery = Booking::query()
             ->with('livingArea')
             ->blocking()
@@ -263,5 +282,4 @@ class BookingGroupService
                 return $nightlyRate * $nights;
             });
     }
-
 }

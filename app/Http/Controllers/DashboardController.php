@@ -15,9 +15,10 @@ class DashboardController extends Controller
     public function __invoke(Request $request): View
     {
         $user = $request->user()->loadMissing('managedAreas');
+        $request->validate(['month' => ['nullable', 'date_format:Y-m']]);
         $month = $request->string('month')->toString();
         $currentMonth = $month !== ''
-            ? CarbonImmutable::createFromFormat('Y-m', $month)->startOfMonth()
+            ? CarbonImmutable::createFromFormat('!Y-m', $month, config('app.timezone'))
             : CarbonImmutable::now(config('app.timezone'))->startOfMonth();
 
         $livingAreas = LivingArea::query()

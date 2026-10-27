@@ -3,10 +3,19 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Queue;
 use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function deliverQueuedNotifications(): void
+    {
+        while ($job = Queue::connection('database')->pop()) {
+            $job->fire();
+            $job->delete();
+        }
+    }
+
     protected function setUp(): void
     {
         $this->guardAgainstLiveLocalSqliteDatabase();

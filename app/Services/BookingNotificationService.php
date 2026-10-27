@@ -6,14 +6,14 @@ use App\Mail\BookingApprovedMail;
 use App\Mail\DraftBookingSubmittedMail;
 use App\Mail\DraftBookingUpdatedMail;
 use App\Models\Booking;
-use App\Models\NotificationLog;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Mail;
 
 class BookingNotificationService
 {
+    public function __construct(private readonly NotificationDeliveryService $delivery) {}
+
     public function notifyDraftSubmitted(Collection $bookings): void
     {
         if ($bookings->isEmpty()) {
@@ -41,7 +41,7 @@ class BookingNotificationService
             ->values();
 
         foreach ($recipients as $recipient) {
-            Mail::to($recipient)->send(new DraftBookingSubmittedMail(
+            $this->delivery->queue($recipient->email, new DraftBookingSubmittedMail(
                 guestName: (string) $firstBooking->guest_name,
                 areaNames: $areaNames->all(),
                 dateRange: $this->formatDateRange($firstBooking),
@@ -49,9 +49,7 @@ class BookingNotificationService
                 paymentMethod: $paymentMethod,
                 paymentReference: $firstBooking->payment_reference,
                 approvalUrl: $approvalUrl,
-            ));
-
-            NotificationLog::create([
+            ), [
                 'booking_id' => $firstBooking->id,
                 'booking_group' => $firstBooking->booking_group,
                 'user_id' => $recipient->id,
@@ -63,7 +61,6 @@ class BookingNotificationService
                     'area_names' => $areaNames->all(),
                     'approval_url' => $approvalUrl,
                 ],
-                'sent_at' => now(),
             ]);
         }
     }
@@ -98,16 +95,14 @@ class BookingNotificationService
         $dashboardUrl = route('dashboard', absolute: true);
         $subject = sprintf('Thunderpoint booking update for %s', $firstBooking->guest_name);
 
-        Mail::to($creator)->send(new BookingApprovedMail(
+        $this->delivery->queue($creator->email, new BookingApprovedMail(
             guestName: (string) $firstBooking->guest_name,
             approvedAreaNames: $approvedAreaNames->all(),
             remainingAreaNames: $remainingAreaNames->all(),
             dateRange: $this->formatDateRange($firstBooking),
             approvedByName: $approver->name,
             dashboardUrl: $dashboardUrl,
-        ));
-
-        NotificationLog::create([
+        ), [
             'booking_id' => $firstBooking->id,
             'booking_group' => $firstBooking->booking_group,
             'user_id' => $creator->id,
@@ -121,7 +116,6 @@ class BookingNotificationService
                 'approved_by' => $approver->name,
                 'dashboard_url' => $dashboardUrl,
             ],
-            'sent_at' => now(),
         ]);
     }
 
@@ -162,7 +156,7 @@ class BookingNotificationService
             ->values();
 
         foreach ($recipients as $recipient) {
-            Mail::to($recipient)->send(new DraftBookingUpdatedMail(
+            $this->delivery->queue($recipient->email, new DraftBookingUpdatedMail(
                 guestName: (string) $firstBooking->guest_name,
                 previousAreaNames: $previousSummary['area_names'],
                 previousDateRange: $previousDateRange,
@@ -172,9 +166,7 @@ class BookingNotificationService
                 paymentMethod: $paymentMethod,
                 paymentReference: $firstBooking->payment_reference,
                 approvalUrl: $approvalUrl,
-            ));
-
-            NotificationLog::create([
+            ), [
                 'booking_id' => $firstBooking->id,
                 'booking_group' => $firstBooking->booking_group,
                 'user_id' => $recipient->id,
@@ -188,7 +180,6 @@ class BookingNotificationService
                     'area_names' => $areaNames->all(),
                     'approval_url' => $approvalUrl,
                 ],
-                'sent_at' => now(),
             ]);
         }
     }

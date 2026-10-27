@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\BookingActivityLog;
 use App\Models\Booking;
+use App\Models\BookingActivityLog;
 use App\Models\LivingArea;
 use App\Models\NotificationLog;
 use App\Models\User;
@@ -142,7 +142,7 @@ class AdminController extends Controller
             ->get()
             ->map(function (NotificationLog $log): array {
                 return [
-                    'headline' => $log->subject,
+                    'headline' => $log->subject.($log->sent_at === null ? ' (delivery pending)' : ''),
                     'context' => collect([
                         sprintf('To %s', $log->recipient_name ?: $log->recipient_email),
                         optional($log->sent_at ?? $log->created_at)->format('M j, g:i a'),
@@ -156,5 +156,4 @@ class AdminController extends Controller
             'notifications' => $notifications,
         ];
     }
-
 }

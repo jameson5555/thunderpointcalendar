@@ -192,6 +192,7 @@ class InteractiveCalendarTest extends TestCase
             'action' => 'draft_booking_updated',
             'actor_id' => $owner->id,
         ]);
+        $this->deliverQueuedNotifications();
         $this->assertSame(3, Mail::sent(DraftBookingUpdatedMail::class)->count());
         $this->assertDatabaseCount('notification_logs', 3);
         $this->assertDatabaseHas('notification_logs', [

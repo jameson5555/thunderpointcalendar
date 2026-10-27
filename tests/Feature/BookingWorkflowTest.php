@@ -316,6 +316,7 @@ class BookingWorkflowTest extends TestCase
 
         $booking = Booking::query()->firstOrFail();
 
+        $this->deliverQueuedNotifications();
         Mail::assertSent(DraftBookingSubmittedMail::class, 2);
         Mail::assertSent(DraftBookingSubmittedMail::class, fn (DraftBookingSubmittedMail $mail) => $mail->hasTo($admin->email));
         Mail::assertSent(DraftBookingSubmittedMail::class, fn (DraftBookingSubmittedMail $mail) => $mail->hasTo($poobah->email));

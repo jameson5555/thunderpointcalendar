@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\BookingActivityLog;
+use App\Services\BookingGroupService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class AdminBookingCancelController extends Controller
 {
+    public function __construct(private readonly BookingGroupService $bookingGroups) {}
+
     public function __invoke(Request $request, string $bookingGroup): RedirectResponse
     {
         $user = $request->user();
@@ -24,11 +26,9 @@ class AdminBookingCancelController extends Controller
             $query->whereIn('living_area_id', $user->managedAreaIds());
         }
 
-        $bookings = $query->get();
-
-        abort_if($bookings->isEmpty(), 404);
-
-        DB::transaction(function () use ($bookings, $user): void {
+        $this->bookingGroups->withBookingLock(function () use ($query, $user): void {
+            $bookings = $query->get();
+            abort_if($bookings->isEmpty(), 404);
             foreach ($bookings as $booking) {
                 $booking->forceFill([
                     'status' => Booking::STATUS_CANCELLED,

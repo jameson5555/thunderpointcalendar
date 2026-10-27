@@ -169,6 +169,14 @@ jobs:
           "$PHP_BIN" artisan migrate --seed --force
           "$PHP_BIN" artisan optimize
 
+          # Keep staging mail delivery on its own app and queue database.
+          CRON_MARKER="# thunderpoint-scheduler-$DEPLOY_APP_NAME"
+          EXISTING_CRONTAB="$(crontab -l 2>/dev/null || true)"
+          {
+            printf '%s\n' "$EXISTING_CRONTAB" | grep -Fv "$CRON_MARKER" || true
+            printf '* * * * * cd "%s" && "%s" artisan schedule:run >> "%s/storage/logs/scheduler.log" 2>&1 %s\n' "$APP_DIR" "$PHP_BIN" "$APP_DIR" "$CRON_MARKER"
+          } | crontab -
+
           tar -xzf "/home/$USER/staging-public.tar.gz" -C "$WEB_DIR"
           rm -f "/home/$USER/staging-app.tar.gz" "/home/$USER/staging-public.tar.gz"
           REMOTE

@@ -20,7 +20,7 @@
 
     <div class="mx-auto max-w-7xl px-3 py-2 sm:px-6 sm:py-6 lg:px-8">
         @php
-            $monthDate = \Carbon\CarbonImmutable::createFromFormat('F Y', $monthLabel, config('app.timezone'));
+            $monthDate = \Carbon\CarbonImmutable::createFromFormat('!Y-m', $currentMonth, config('app.timezone'));
             $previousMonth = $monthDate->subMonth()->format('Y-m');
             $nextMonth = $monthDate->addMonth()->format('Y-m');
             $livingAreaColorMap = $livingAreas->mapWithKeys(fn ($area) => [$area->name => [

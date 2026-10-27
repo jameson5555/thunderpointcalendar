@@ -4,10 +4,11 @@ namespace App\Services;
 
 use App\Mail\UserRegistrationPendingApprovalMail;
 use App\Models\User;
-use Illuminate\Support\Facades\Mail;
 
 class UserRegistrationNotificationService
 {
+    public function __construct(private readonly NotificationDeliveryService $delivery) {}
+
     public function notifyAdminsOfPendingApproval(User $user): void
     {
         $admins = User::query()
@@ -25,7 +26,7 @@ class UserRegistrationNotificationService
         $registeredAt = optional($user->created_at)->format('M j, Y g:i a') ?? now()->format('M j, Y g:i a');
 
         foreach ($admins as $admin) {
-            Mail::to($admin)->send(new UserRegistrationPendingApprovalMail(
+            $this->delivery->queue($admin->email, new UserRegistrationPendingApprovalMail(
                 pendingUserName: $user->name,
                 pendingUserEmail: $user->email,
                 registeredAt: $registeredAt,

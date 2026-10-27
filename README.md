@@ -33,7 +33,24 @@ You can also watch bite-sized lessons with real-world projects on [Laravel Learn
 ```
 php artisan serve --host=127.0.0.1 --port=8087
 npm run dev
+php artisan queue:work database --tries=5 --timeout=60
 ```
+
+Notification mail uses the database queue even if `QUEUE_CONNECTION=sync`.
+Run the worker above alongside the web server, or use `composer dev`.
+Mail is retried up to five times with increasing delays; booking history labels
+notifications as delivery pending until a send succeeds. Inspect exhausted jobs
+with `php artisan queue:failed` and retry them with `php artisan queue:retry <id>`.
+
+The staging and production deployment workflows install an app-specific cron
+entry for `php artisan schedule:run` every minute. The scheduler runs a bounded
+database queue worker with overlap protection. For manual deployments, run
+`php artisan migrate --force` and configure the same scheduler cron using the
+server's PHP binary and the application's absolute path.
+
+Deleting a user preserves booking records and clears their creator reference.
+Confirmed stays continue to reserve their dates. Reassign any creator-less
+bookings before rolling back the preservation migration.
 
 ## Testing safely
 Use the default PHPUnit configuration when running tests:

@@ -5,7 +5,7 @@
         </h2>
 
         <p class="mt-1 text-sm text-gray-600">
-            {{ __('Once your account is deleted, all of its resources and data will be permanently deleted. Before deleting your account, please download any data or information that you wish to retain.') }}
+            {{ __('Deleting your account permanently removes your login and profile. Booking records are retained, and confirmed stays remain reserved. Contact a site administrator if a stay needs to be cancelled.') }}
         </p>
     </header>
 
@@ -25,7 +25,7 @@
             </h2>
 
             <p class="mt-1 text-sm text-gray-600">
-                {{ __('Once your account is deleted, all of its resources and data will be permanently deleted. Please enter your password to confirm you would like to permanently delete your account.') }}
+                {{ __('Your login and profile will be permanently deleted. Your booking records will remain, and confirmed stays will still be reserved. Enter your password to confirm.') }}
             </p>
 
             <div class="mt-6">
