@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\BookingGroupService;
 use App\Services\BookingNotificationService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -77,7 +78,8 @@ class BookingController extends Controller
         $user = $request->user();
         $existingBookings = Booking::query()
             ->with('livingArea')
-            ->where('booking_group', $bookingGroup)
+            ->inGroup($bookingGroup)
+            ->open()
             ->get();
 
         abort_if($existingBookings->isEmpty(), 404);
@@ -130,6 +132,26 @@ class BookingController extends Controller
             ->with('status', 'Draft booking updated.');
     }
 
+    public function withdraw(Request $request, string $bookingGroup): RedirectResponse
+    {
+        $user = $request->user();
+        $query = Booking::query()->inGroup($bookingGroup)->where('created_by', $user->id);
+
+        abort_unless((clone $query)->exists(), 404);
+
+        $withdrawn = $this->bookingGroups->closeBookings(
+            $query->where('status', Booking::STATUS_DRAFT),
+            $bookingGroup,
+            $user,
+            Booking::STATUS_WITHDRAWN,
+        );
+
+        return redirect()->route('dashboard')->withFragment('your-booking-'.$bookingGroup)
+            ->with('status', $withdrawn->isEmpty()
+                ? 'There are no pending areas to withdraw for this request.'
+                : 'Pending areas withdrawn.');
+    }
+
     private function canCreateConfirmedBooking(User $user, Collection $livingAreas): bool
     {
         if ($user->isAdmin()) {
@@ -147,7 +169,8 @@ class BookingController extends Controller
     {
         $this->bookingGroups->withBookingLock(function () use ($request, $bookingGroup): void {
             $bookings = Booking::query()
-                ->where('booking_group', $bookingGroup)
+                ->inGroup($bookingGroup)
+                ->open()
                 ->where('created_by', $request->user()->id)
                 ->get();
 
@@ -165,7 +188,7 @@ class BookingController extends Controller
             $paymentStatus = $this->bookingGroups->resolvePaymentStatus($paymentMethod, $paymentReference);
 
             Booking::query()
-                ->where('booking_group', $bookingGroup)
+                ->whereKey($bookings->modelKeys())
                 ->update([
                     'payment_method' => $paymentMethod,
                     'payment_reference' => $paymentReference,

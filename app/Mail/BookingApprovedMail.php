@@ -18,6 +18,7 @@ class BookingApprovedMail extends Mailable
         public readonly string $dateRange,
         public readonly string $approvedByName,
         public readonly string $dashboardUrl,
+        public readonly bool $allAreasApproved = true,
     ) {
     }
 

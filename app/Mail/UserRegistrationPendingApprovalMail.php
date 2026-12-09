@@ -16,6 +16,7 @@ class UserRegistrationPendingApprovalMail extends Mailable
         public readonly string $pendingUserEmail,
         public readonly string $registeredAt,
         public readonly string $adminUrl,
+        public readonly ?string $referral = null,
     ) {
     }
 

@@ -73,6 +73,20 @@ class PoobahAdminAccessTest extends TestCase
             'status' => Booking::STATUS_DRAFT,
             'approved_by' => null,
         ]);
+
+        $admin = User::factory()->create(['site_role' => 'admin']);
+        $this->actingAs($admin)->get(route('admin.index'))
+            ->assertSee('Approve pending areas')
+            ->assertSee($areas->first()->name.' — Confirmed')
+            ->assertSee($areas->last()->name.' — Pending approval');
+
+        $this->patch(route('admin.bookings.approve', 'poobah-group'))->assertRedirect(route('admin.index'));
+        $this->assertDatabaseHas('bookings', [
+            'booking_group' => 'poobah-group',
+            'living_area_id' => $areas->last()->id,
+            'status' => Booking::STATUS_ACTIVE,
+            'approved_by' => $admin->id,
+        ]);
     }
 
     public function test_poobah_can_update_managed_area_settings_but_not_other_areas(): void

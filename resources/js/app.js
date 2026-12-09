@@ -141,7 +141,7 @@ Alpine.data('dateRangePicker', ({
 		startDate: startValue,
 
 		get pickerTitle() {
-			return this.activeField === 'start' ? 'Choose arrival date' : 'Choose departure date';
+			return this.activeField === 'start' ? 'Choose arrival date' : 'Choose last night';
 		},
 
 		init() {
@@ -330,7 +330,9 @@ Alpine.data('dateRangePicker', ({
 			const date = this.parseDisplayDate(value);
 			if (! date) {
 				this[field === 'start' ? 'startDate' : 'endDate'] = '';
-				this.invalidRangeMessage = `Enter the ${field === 'start' ? 'arrival' : 'departure'} date as MM/DD/YYYY.`;
+				this.invalidRangeMessage = field === 'start'
+					? 'Enter the arrival date as MM/DD/YYYY.'
+					: 'Enter the date of your last night as MM/DD/YYYY.';
 				this.invalidField = field;
 				this.updateValidity();
 				return false;
@@ -391,7 +393,7 @@ Alpine.data('dateRangePicker', ({
 
 		validateRange() {
 			if (this.startDate && this.endDate && this.endDate < this.startDate) {
-				this.invalidRangeMessage = 'Departure date must be on or after the arrival date.';
+				this.invalidRangeMessage = 'The last night must be on or after the arrival date.';
 				this.invalidField = 'end';
 				return false;
 			}

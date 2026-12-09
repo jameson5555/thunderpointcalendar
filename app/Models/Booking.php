@@ -15,6 +15,10 @@ class Booking extends Model
 
     public const STATUS_CANCELLED = 'cancelled';
 
+    public const STATUS_DECLINED = 'declined';
+
+    public const STATUS_WITHDRAWN = 'withdrawn';
+
     public const PAYMENT_UNPAID = 'unpaid';
 
     public const PAYMENT_PENDING = 'pending';
@@ -73,6 +77,46 @@ class Booking extends Model
     public function scopeBlocking(Builder $query): Builder
     {
         return $query->where('status', self::STATUS_ACTIVE);
+    }
+
+    public function scopeOpen(Builder $query): Builder
+    {
+        return $query->whereIn('status', [self::STATUS_DRAFT, self::STATUS_ACTIVE]);
+    }
+
+    public function scopeInGroup(Builder $query, string $group): Builder
+    {
+        if (! ctype_digit($group)) {
+            return $query->where('booking_group', $group);
+        }
+
+        return $query->where(fn (Builder $query) => $query
+            ->where('booking_group', $group)
+            ->orWhere(fn (Builder $query) => $query->whereKey($group)->whereNull('booking_group')));
+    }
+
+    public function groupKey(): string
+    {
+        return $this->booking_group ?: (string) $this->id;
+    }
+
+    public static function statusLabel(string $status): string
+    {
+        return match ($status) {
+            self::STATUS_DRAFT => 'Pending approval',
+            self::STATUS_ACTIVE => 'Confirmed',
+            'mixed' => 'See area statuses',
+            default => ucfirst($status),
+        };
+    }
+
+    public function areaStatus(): array
+    {
+        return [
+            'name' => $this->livingArea?->name ?? 'Unknown area',
+            'status' => self::statusLabel($this->status),
+            'reason' => $this->decline_reason,
+        ];
     }
 
     public function scopeOverlapping(Builder $query, CarbonInterface|string $startDate, CarbonInterface|string $endDate): Builder

@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Mail\UserAccountApprovedMail;
 use App\Models\LivingArea;
 use App\Models\User;
 use Database\Seeders\LivingAreaSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class AdminUserApprovalTest extends TestCase
@@ -25,6 +27,7 @@ class AdminUserApprovalTest extends TestCase
         $pendingUser = User::factory()->pendingApproval()->create([
             'name' => 'Pending Person',
             'email' => 'pending@example.com',
+            'referral' => 'Avery Member',
         ]);
 
         $this->actingAs($admin)
@@ -33,12 +36,14 @@ class AdminUserApprovalTest extends TestCase
             ->assertSee('Pending account approvals')
             ->assertSee($pendingUser->name)
             ->assertSee($pendingUser->email)
+            ->assertSee('Referred by Avery Member')
             ->assertSee('Approve User')
             ->assertSee('Decline request');
     }
 
     public function test_admin_can_approve_a_pending_user(): void
     {
+        Mail::fake();
         $admin = User::factory()->create(['site_role' => 'admin']);
         $pendingUser = User::factory()->pendingApproval()->create([
             'name' => 'Needs Approval',
@@ -56,6 +61,13 @@ class AdminUserApprovalTest extends TestCase
             ->assertSee('data-flash-toast-region', false)
             ->assertSee('Needs Approval is now approved.')
             ->assertSee('No pending users right now.');
+
+        Mail::assertNothingSent();
+        $this->patch(route('admin.users.approve', $pendingUser))->assertRedirect();
+        $this->deliverQueuedNotifications();
+        Mail::assertSent(UserAccountApprovedMail::class, 1);
+        Mail::assertSent(UserAccountApprovedMail::class, fn (UserAccountApprovedMail $mail) => $mail->hasTo($pendingUser->email)
+            && $mail->loginUrl === route('login'));
     }
 
     public function test_admin_can_decline_and_reopen_an_account_request(): void

@@ -23,17 +23,11 @@ class AdminBookingApprovalController extends Controller
 
         abort_unless($user?->canAccessAdmin(), 403);
 
-        $accessibleAreaIds = $user->isAdmin()
-            ? Booking::query()->where('booking_group', $bookingGroup)->pluck('living_area_id')
-            : $user->managedAreaIds();
-
-        abort_if($accessibleAreaIds->isEmpty(), 403);
-
-        $approvedBookings = $this->bookingGroups->withBookingLock(function () use ($bookingGroup, $accessibleAreaIds, $user) {
+        $this->bookingGroups->withBookingLock(function () use ($bookingGroup, $user): void {
             $bookings = Booking::query()
                 ->with(['livingArea', 'creator'])
-                ->where('booking_group', $bookingGroup)
-                ->whereIn('living_area_id', $accessibleAreaIds)
+                ->inGroup($bookingGroup)
+                ->when(! $user->isAdmin(), fn ($query) => $query->whereIn('living_area_id', $user->managedAreaIds()))
                 ->where('status', Booking::STATUS_DRAFT)
                 ->get();
 
@@ -58,7 +52,7 @@ class AdminBookingApprovalController extends Controller
 
                 BookingActivityLog::create([
                     'booking_id' => $booking->id,
-                    'booking_group' => $booking->booking_group,
+                    'booking_group' => $bookingGroup,
                     'actor_id' => $user->id,
                     'action' => 'booking_approved',
                     'from_status' => $fromStatus,
@@ -70,10 +64,8 @@ class AdminBookingApprovalController extends Controller
                 ]);
             }
 
-            return $bookings;
+            $this->notifications->notifyApproval($bookings, $user);
         });
-
-        $this->notifications->notifyApproval($approvedBookings, $user);
 
         return redirect()
             ->route('admin.index')

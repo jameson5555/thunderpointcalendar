@@ -18,9 +18,9 @@
                 'pending' => 'Payment selected',
                 'submitted' => 'Payment submitted',
             ];
-            $draftBookingCount = $bookingGroups->where('status', 'draft')->count();
-            $activeBookingCount = $bookingGroups->where('status', 'active')->count();
-            $completedBookingCount = $bookingGroups->whereIn('status', ['cancelled', 'approved'])->count();
+            $draftBookingCount = $bookingGroups->where('has_pending', true)->count();
+            $activeBookingCount = $bookingGroups->where('has_pending', false)->where('has_confirmed', true)->count();
+            $completedBookingCount = $bookingGroups->count() - $draftBookingCount - $activeBookingCount;
         @endphp
 
         <x-error-summary :errors="$errors" class="mb-6" />
@@ -79,17 +79,17 @@
                             <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                                 <div>
                                     <div class="flex flex-wrap gap-2">
-                                        @foreach ($booking['areas'] as $areaName)
-                                            <span class="tp-chip border-transparent" style="background-color: {{ $livingAreaColorMap[$areaName]['background'] ?? 'var(--tp-brown-strong)' }}; color: {{ $livingAreaColorMap[$areaName]['foreground'] ?? '#fffdf5' }};">{{ $areaName }}</span>
+                                        @foreach ($booking['area_statuses'] as $areaStatus)
+                                            <x-booking-area-status :area="$areaStatus" :colors="$livingAreaColorMap[$areaStatus['name']] ?? []" :show-status="$booking['status'] === 'mixed'" />
                                         @endforeach
                                     </div>
 
                                     <h3 class="mt-4 tp-heading-item">{{ $booking['guest_name'] }}</h3>
                                     <p class="mt-1 text-sm leading-6 text-[var(--tp-muted)]">Requested by {{ $booking['requested_by'] ?? 'Unknown user' }}</p>
-                                    <p class="text-sm leading-6 text-[var(--tp-muted)]">{{ $booking['start_date']->format('M j, Y') }} to {{ $booking['end_date']->format('M j, Y') }}</p>
+                                    <p class="text-sm leading-6 text-[var(--tp-muted)]">Nights of {{ $booking['start_date']->format('M j, Y') }} to {{ $booking['end_date']->format('M j, Y') }}</p>
                                 </div>
 
-                                <span class="text-xs font-semibold uppercase tracking-[0.16em] {{ $statusClass }}">{{ ucfirst($booking['status']) }}</span>
+                                <span class="text-xs font-semibold uppercase tracking-[0.16em] {{ $statusClass }}">{{ \App\Models\Booking::statusLabel($booking['status']) }}</span>
                             </div>
 
                             <div class="mt-5 grid gap-3 rounded-[1rem] border border-[var(--tp-border)] bg-[var(--tp-surface)] p-4 text-sm text-[var(--tp-bark)] md:grid-cols-2">
@@ -117,13 +117,36 @@
                                 </div>
                             @endif
 
-                            @if ($booking['status'] === 'draft')
+                            <x-booking-decline-reasons :areas="$booking['area_statuses']" />
+
+                            @if ($booking['has_pending'])
                                 <form method="POST" action="{{ route('admin.bookings.approve', $booking['group']) }}" class="mt-5">
                                     @csrf
                                     @method('PATCH')
-                                    <x-primary-button class="justify-center">{{ __($isAdminView ? 'Approve Draft Booking' : 'Approve My Area Draft') }}</x-primary-button>
+                                    <x-primary-button class="justify-center">{{ $booking['status'] === 'mixed' ? 'Approve pending areas' : ($isAdminView ? 'Approve Draft Booking' : 'Approve My Area Draft') }}</x-primary-button>
                                 </form>
-                            @elseif ($booking['status'] === 'active')
+
+                                @php
+                                    $declineReasonId = 'decline_reason_'.$booking['group'];
+                                    $declineError = old('decline_group') === $booking['group'] && $errors->has('reason');
+                                @endphp
+                                <details class="mt-3 rounded-[1rem] border border-[var(--tp-border)] bg-[var(--tp-surface-raised)] px-4" @if ($declineError) open @endif>
+                                    <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold text-[var(--tp-bark)]">Decline pending areas</summary>
+                                    <form method="POST" action="{{ route('admin.bookings.decline', $booking['group']) }}" class="space-y-3 pb-4">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="decline_group" value="{{ $booking['group'] }}">
+                                        <x-input-label :for="$declineReasonId" value="Reason to share with the member" />
+                                        <textarea id="{{ $declineReasonId }}" name="reason" rows="3" maxlength="1000" required @if ($declineError) aria-invalid="true" aria-describedby="{{ $declineReasonId }}_error" @endif class="w-full rounded-[1rem] border border-[var(--tp-border)] bg-[var(--tp-control)] px-4 py-3 text-[var(--tp-bark)] shadow-sm focus:border-[var(--tp-focus-ring)] focus:ring-[var(--tp-focus)]">{{ $declineError && is_string(old('reason')) ? old('reason') : '' }}</textarea>
+                                        @if ($declineError)
+                                            <x-input-error :id="$declineReasonId.'_error'" :messages="$errors->get('reason')" />
+                                        @endif
+                                        <x-primary-button>Decline and notify member</x-primary-button>
+                                    </form>
+                                </details>
+                            @endif
+
+                            @if ($booking['can_edit_confirmed'])
                                 <details class="mt-5 rounded-[1rem] border border-[var(--tp-border)] bg-[var(--tp-surface-raised)] px-4 py-4">
                                     <summary class="cursor-pointer text-sm font-semibold uppercase tracking-[0.16em] text-[var(--tp-text-accent)]"><span class="ml-2">Edit or cancel this stay</span></summary>
 
@@ -184,18 +207,15 @@
                                         </div>
                                     </form>
 
-                                    <form method="POST" action="{{ route('admin.bookings.cancel', $booking['group']) }}" class="mt-4">
-                                        @csrf
-                                        @method('PATCH')
-                                        <button type="submit" class="inline-flex items-center justify-center rounded-full border border-[var(--tp-error)] bg-[rgba(145,60,25,0.1)] px-4 py-2 text-sm font-semibold uppercase tracking-[0.16em] text-[var(--tp-error)]">Cancel Stay</button>
-                                    </form>
+                                    <x-booking-cancel-form :group="$booking['group']" />
                                 </details>
-                            @else
-                                <p class="mt-5 text-sm font-semibold {{ $booking['status'] === 'cancelled' ? 'text-[var(--tp-error)]' : 'text-[var(--tp-status)]' }}">
-                                    {{ $booking['status'] === 'cancelled'
-                                        ? 'Cancelled '.optional($booking['cancelled_at'])->format('M j, Y g:i a')
-                                        : 'Approved '.optional($booking['approved_at'])->format('M j, Y g:i a') }}
-                                </p>
+                            @elseif ($booking['has_confirmed'])
+                                <details class="mt-3 rounded-[1rem] border border-[var(--tp-border)] bg-[var(--tp-surface-raised)] px-4 pb-3">
+                                    <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold text-[var(--tp-bark)]">Cancel confirmed areas</summary>
+                                    <x-booking-cancel-form :group="$booking['group']" label="Cancel confirmed areas" />
+                                </details>
+                            @elseif ($booking['status'] === 'cancelled' && $booking['cancelled_at'])
+                                <p class="mt-5 text-sm font-semibold text-[var(--tp-error)]">Cancelled {{ $booking['cancelled_at']->format('M j, Y g:i a') }}</p>
                             @endif
 
                             <details class="mt-5 rounded-[1rem] border border-[var(--tp-border)] bg-[var(--tp-surface-raised)] px-4 py-4">
@@ -257,6 +277,9 @@
                                             </div>
                                             <h4 class="mt-4 tp-heading-subitem">{{ $pendingUser->name }}</h4>
                                             <p class="mt-1 text-sm text-[var(--tp-muted)]">{{ $pendingUser->email }}</p>
+                                            @if (filled($pendingUser->referral))
+                                                <p class="mt-1 text-sm text-[var(--tp-muted)]">Referred by {{ $pendingUser->referral }}</p>
+                                            @endif
                                             <p class="mt-2 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--tp-muted)]">Registered {{ optional($pendingUser->created_at)->format('M j, Y g:i a') }}</p>
                                         </div>
 
@@ -293,6 +316,9 @@
                                             <div class="min-w-0 break-words">
                                                 <p class="font-semibold text-[var(--tp-bark)]">{{ $declinedUser->name }}</p>
                                                 <p class="text-sm text-[var(--tp-muted)]">{{ $declinedUser->email }}</p>
+                                                @if (filled($declinedUser->referral))
+                                                    <p class="text-sm text-[var(--tp-muted)]">Referred by {{ $declinedUser->referral }}</p>
+                                                @endif
                                                 <p class="text-sm text-[var(--tp-muted)]">Declined {{ $declinedUser->declined_at->format('M j, Y g:i a') }}</p>
                                             </div>
                                             <form method="POST" action="{{ route('admin.users.reopen', $declinedUser) }}" class="sm:shrink-0">

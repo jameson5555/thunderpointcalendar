@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Models\Booking;
+use App\Models\BookingActivityLog;
 use App\Models\LivingArea;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -15,6 +17,8 @@ use Illuminate\Validation\ValidationException;
 
 class BookingGroupService
 {
+    public function __construct(private readonly BookingNotificationService $notifications) {}
+
     public function withBookingLock(Closure $callback): mixed
     {
         return DB::transaction(function () use ($callback) {
@@ -86,7 +90,8 @@ class BookingGroupService
         $this->withBookingLock(function () use ($user, $bookingGroup, $livingAreas, $attributes, $startDate, $endDate, $amountCents, $paymentMethod, $paymentReference, $paymentStatus): void {
             $this->ensureAreasAreAvailable($livingAreas, $startDate, $endDate);
             $existingBookings = Booking::query()
-                ->where('booking_group', $bookingGroup)
+                ->inGroup($bookingGroup)
+                ->open()
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('living_area_id');
@@ -132,14 +137,15 @@ class BookingGroupService
             }
 
             Booking::query()
-                ->where('booking_group', $bookingGroup)
+                ->inGroup($bookingGroup)
+                ->where('status', Booking::STATUS_DRAFT)
                 ->whereNotIn('living_area_id', $selectedAreaIds)
                 ->delete();
         });
 
         return Booking::query()
             ->with(['livingArea', 'creator'])
-            ->where('booking_group', $bookingGroup)
+            ->inGroup($bookingGroup)
             ->where('status', Booking::STATUS_DRAFT)
             ->orderBy('living_area_id')
             ->get();
@@ -150,10 +156,11 @@ class BookingGroupService
         $startDate = CarbonImmutable::parse($attributes['start_date']);
         $endDate = CarbonImmutable::parse($attributes['end_date']);
 
-        $this->withBookingLock(function () use ($actor, $bookingGroup, $livingAreas, $attributes, $startDate, $endDate): void {
+        return $this->withBookingLock(function () use ($actor, $bookingGroup, $livingAreas, $attributes, $startDate, $endDate): Collection {
             $this->ensureAreasAreAvailable($livingAreas, $startDate, $endDate, $bookingGroup);
             $existingBookings = Booking::query()
-                ->where('booking_group', $bookingGroup)
+                ->inGroup($bookingGroup)
+                ->open()
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('living_area_id');
@@ -175,6 +182,7 @@ class BookingGroupService
             $paymentReference = $attributes['payment_reference'] ?? null;
             $paymentStatus = $this->resolvePaymentStatus($paymentMethod, $paymentReference);
             $selectedAreaIds = $livingAreas->pluck('id');
+            $changed = false;
 
             foreach ($livingAreas as $livingArea) {
                 $values = [
@@ -194,7 +202,12 @@ class BookingGroupService
                 $existingBooking = $existingBookings->get($livingArea->id);
 
                 if ($existingBooking) {
-                    $existingBooking->forceFill($values)->save();
+                    $existingBooking->forceFill($values);
+
+                    if ($existingBooking->isDirty()) {
+                        $existingBooking->save();
+                        $changed = true;
+                    }
 
                     continue;
                 }
@@ -207,20 +220,73 @@ class BookingGroupService
                     'approved_at' => $originalBooking->approved_at ?? now(),
                     ...$values,
                 ]);
+                $changed = true;
             }
 
-            Booking::query()
-                ->where('booking_group', $bookingGroup)
+            $removed = Booking::query()
+                ->inGroup($bookingGroup)
+                ->where('status', Booking::STATUS_ACTIVE)
                 ->whereNotIn('living_area_id', $selectedAreaIds)
                 ->delete();
-        });
 
-        return Booking::query()
-            ->with(['livingArea', 'creator', 'approver'])
-            ->where('booking_group', $bookingGroup)
-            ->where('status', Booking::STATUS_ACTIVE)
-            ->orderBy('living_area_id')
-            ->get();
+            $updated = Booking::query()
+                ->with(['livingArea', 'creator', 'approver'])
+                ->inGroup($bookingGroup)
+                ->where('status', Booking::STATUS_ACTIVE)
+                ->orderBy('living_area_id')
+                ->get();
+
+            if ($changed || $removed > 0) {
+                foreach ($updated as $booking) {
+                    $this->recordChange($booking, $bookingGroup, $actor, 'booking_updated', Booking::STATUS_ACTIVE);
+                }
+
+                $this->notifications->notifyStatusChange($updated, 'booking_updated');
+            }
+
+            return $updated;
+        });
+    }
+
+    public function closeBookings(Builder $query, string $bookingGroup, User $actor, string $status, ?string $reason = null): Collection
+    {
+        return $this->withBookingLock(function () use ($query, $bookingGroup, $actor, $status, $reason): Collection {
+            $bookings = $query->with(['livingArea', 'creator'])->get();
+            $action = 'booking_'.$status;
+
+            foreach ($bookings as $booking) {
+                $fromStatus = $booking->status;
+                $attributes = match ($status) {
+                    Booking::STATUS_CANCELLED => ['cancelled_by' => $actor->id, 'cancelled_at' => now()],
+                    Booking::STATUS_DECLINED => ['decline_reason' => $reason],
+                    default => [],
+                };
+                $booking->forceFill(['status' => $status, ...$attributes])->save();
+                $this->recordChange($booking, $bookingGroup, $actor, $action, $fromStatus);
+            }
+
+            if ($bookings->isNotEmpty() && $status !== Booking::STATUS_WITHDRAWN) {
+                $this->notifications->notifyStatusChange($bookings, $action, $reason);
+            }
+
+            return $bookings;
+        });
+    }
+
+    private function recordChange(Booking $booking, string $group, User $actor, string $action, string $fromStatus): void
+    {
+        BookingActivityLog::create([
+            'booking_id' => $booking->id,
+            'booking_group' => $group,
+            'actor_id' => $actor->id,
+            'action' => $action,
+            'from_status' => $fromStatus,
+            'to_status' => $booking->status,
+            'details' => [
+                'living_area_id' => $booking->living_area_id,
+                'guest_name' => $booking->guest_name,
+            ],
+        ]);
     }
 
     public function resolvePaymentStatus(string $paymentMethod, ?string $paymentReference): string
@@ -249,7 +315,10 @@ class BookingGroupService
             ->overlapping($startDate, $endDate);
 
         if ($exceptBookingGroup !== null) {
-            $conflictQuery->where('booking_group', '!=', $exceptBookingGroup);
+            $conflictQuery->where(fn (Builder $query) => $query
+                ->where('booking_group', '!=', $exceptBookingGroup)
+                ->orWhere(fn (Builder $query) => $query->whereNull('booking_group')
+                    ->when(ctype_digit($exceptBookingGroup), fn (Builder $query) => $query->whereKeyNot($exceptBookingGroup))));
         }
 
         $conflicts = $conflictQuery

@@ -45,7 +45,7 @@ class DashboardController extends Controller
             ->get();
 
         $calendarBookingGroups = $bookings
-            ->groupBy(fn (Booking $booking) => $booking->booking_group ?: (string) $booking->id)
+            ->groupBy(fn (Booking $booking) => $booking->groupKey())
             ->map(fn (Collection $group) => $this->calendarBookingGroupSummary(
                 $group,
                 $user,
@@ -58,7 +58,7 @@ class DashboardController extends Controller
             ->whereDate('end_date', '>=', $today->toDateString())
             ->orderByDesc('start_date')
             ->get()
-            ->groupBy(fn (Booking $booking) => $booking->booking_group ?: (string) $booking->id)
+            ->groupBy(fn (Booking $booking) => $booking->groupKey())
             ->map(fn (Collection $group) => $this->myBookingGroupSummary($group))
             ->values();
 
@@ -110,7 +110,7 @@ class DashboardController extends Controller
     private function unavailableRangesByArea(Collection $bookings, ?string $exceptBookingGroup = null): array
     {
         return $bookings
-            ->filter(fn (Booking $booking) => $exceptBookingGroup === null || $booking->booking_group !== $exceptBookingGroup)
+            ->filter(fn (Booking $booking) => $exceptBookingGroup === null || $booking->groupKey() !== $exceptBookingGroup)
             ->groupBy('living_area_id')
             ->map(fn (Collection $areaBookings) => $areaBookings
                 ->sortBy('start_date')
@@ -160,11 +160,13 @@ class DashboardController extends Controller
                 $lanes[$lane] = $columnEnd - 1;
 
                 $deepColor = $booking->livingArea?->deep_color ?? '#4a3422';
+                $labelColor = $booking->livingArea?->labelColor() ?? '#fffdf5';
+                $inlineStyle = sprintf('background-color: %s; color: %s;', $deepColor, $labelColor);
                 $baseClasses = 'min-h-6 truncate px-2 py-1 text-[10px] font-semibold leading-4 sm:px-2.5 sm:text-[11px]';
 
                 if ($booking->status === Booking::STATUS_ACTIVE) {
                     return [
-                        'booking_group' => $booking->booking_group ?: (string) $booking->id,
+                        'booking_group' => $booking->groupKey(),
                         'label' => $booking->guest_name,
                         'area_name' => $booking->livingArea?->name ?? 'Unknown part',
                         'area_color' => $deepColor,
@@ -173,7 +175,7 @@ class DashboardController extends Controller
                         'end_date' => $booking->end_date->format('M j, Y'),
                         'status_label' => 'Confirmed',
                         'style' => $baseClasses,
-                        'inline_style' => sprintf('background-color: %s; color: #fff;', $deepColor),
+                        'inline_style' => $inlineStyle,
                         'column_start' => $columnStart,
                         'column_end' => $columnEnd,
                         'lane' => $lane + 1,
@@ -188,7 +190,7 @@ class DashboardController extends Controller
                 }
 
                 return [
-                    'booking_group' => $booking->booking_group ?: (string) $booking->id,
+                    'booking_group' => $booking->groupKey(),
                     'label' => sprintf('%s - DRAFT', $booking->guest_name),
                     'area_name' => $booking->livingArea?->name ?? 'Unknown part',
                     'area_color' => $deepColor,
@@ -197,7 +199,7 @@ class DashboardController extends Controller
                     'end_date' => $booking->end_date->format('M j, Y'),
                     'status_label' => 'Draft',
                     'style' => $baseClasses.' border border-dashed border-[var(--tp-paper-soft)]',
-                    'inline_style' => sprintf('background-color: %s; color: #fff;', $deepColor),
+                    'inline_style' => $inlineStyle,
                     'column_start' => $columnStart,
                     'column_end' => $columnEnd,
                     'lane' => $lane + 1,
@@ -222,7 +224,7 @@ class DashboardController extends Controller
     {
         /** @var Booking $first */
         $first = $group->first();
-        $bookingGroup = $first->booking_group ?: (string) $first->id;
+        $bookingGroup = $first->groupKey();
         $statuses = $group->pluck('status')->unique()->values();
         $groupStatus = $statuses->count() > 1 ? 'mixed' : $statuses->first();
         $isDraftOwner = $groupStatus === Booking::STATUS_DRAFT
@@ -285,16 +287,17 @@ class DashboardController extends Controller
 
     private function myBookingGroupSummary(Collection $group): array
     {
+        $confirmed = $group->where('status', Booking::STATUS_ACTIVE);
+        $pending = $group->where('status', Booking::STATUS_DRAFT);
         /** @var Booking $first */
-        $first = $group->first();
-        $areaNames = $group->pluck('livingArea.name')->filter()->values();
+        $first = $confirmed->first() ?? $pending->first() ?? $group->first();
 
         $status = $group->pluck('status')->unique()->values();
         $groupStatus = $status->count() > 1 ? 'mixed' : $status->first();
 
         return [
-            'group' => $first->booking_group ?: (string) $first->id,
-            'areas' => $areaNames,
+            'group' => $first->groupKey(),
+            'area_statuses' => $group->map->areaStatus(),
             'guest_name' => $first->guest_name,
             'start_date' => $first->start_date,
             'end_date' => $first->end_date,
@@ -304,7 +307,9 @@ class DashboardController extends Controller
             'payment_method' => $first->payment_method,
             'payment_reference' => $first->payment_reference,
             'note' => $first->note,
-            'can_update_payment' => $group->every(fn (Booking $booking) => $booking->status === Booking::STATUS_DRAFT),
+            'has_pending' => $pending->isNotEmpty(),
+            'has_confirmed' => $confirmed->isNotEmpty(),
+            'can_update_payment' => $pending->isNotEmpty() && $confirmed->isEmpty(),
         ];
     }
 }

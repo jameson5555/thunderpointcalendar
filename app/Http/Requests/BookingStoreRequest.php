@@ -29,4 +29,9 @@ class BookingStoreRequest extends FormRequest
             'editing_group' => ['nullable', 'string', 'max:255'],
         ];
     }
+
+    public function attributes(): array
+    {
+        return ['start_date' => 'arrival date', 'end_date' => 'last night'];
+    }
 }

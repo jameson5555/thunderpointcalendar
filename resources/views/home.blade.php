@@ -147,6 +147,11 @@
                                     </div>
 
                                     <div>
+                                        <x-input-label for="home_register_referral" value="Who referred you? (optional)" />
+                                        <x-text-input id="home_register_referral" class="mt-2 w-full" name="referral" type="text" maxlength="255" :value="old('referral')" :invalid="$errors->getBag('register')->has('referral')" error-id="home-register-errors" />
+                                    </div>
+
+                                    <div>
                                         <x-input-label for="home_register_password" :value="__('Password')" />
                                         <x-text-input id="home_register_password" class="mt-2 w-full" type="password" name="password" required autocomplete="new-password" :invalid="$errors->getBag('register')->has('password')" error-id="home-register-errors" />
                                     </div>

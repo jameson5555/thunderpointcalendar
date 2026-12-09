@@ -31,6 +31,7 @@ Route::get('/admin', AdminController::class)
 Route::middleware(['auth', 'approved'])->group(function () {
     Route::patch('/admin/bookings/{bookingGroup}', AdminBookingUpdateController::class)->name('admin.bookings.update');
     Route::patch('/admin/bookings/{bookingGroup}/cancel', AdminBookingCancelController::class)->name('admin.bookings.cancel');
+    Route::patch('/admin/bookings/{bookingGroup}/decline', [AdminBookingCancelController::class, 'decline'])->name('admin.bookings.decline');
     Route::patch('/admin/bookings/{bookingGroup}/approve', AdminBookingApprovalController::class)->name('admin.bookings.approve');
     Route::patch('/admin/users/{user}/approve', AdminUserApprovalController::class)->name('admin.users.approve');
     Route::patch('/admin/users/{user}/decline', [AdminUserApprovalController::class, 'decline'])->name('admin.users.decline');
@@ -40,6 +41,7 @@ Route::middleware(['auth', 'approved'])->group(function () {
 
     Route::post('/bookings', [BookingController::class, 'store'])->name('bookings.store');
     Route::patch('/bookings/{bookingGroup}/draft', [BookingController::class, 'updateDraft'])->name('bookings.draft.update');
+    Route::patch('/bookings/{bookingGroup}/withdraw', [BookingController::class, 'withdraw'])->name('bookings.withdraw');
     Route::patch('/bookings/{bookingGroup}/payment', [BookingController::class, 'updatePayment'])->name('bookings.payment.update');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

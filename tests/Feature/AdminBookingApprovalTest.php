@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\BookingApprovedMail;
+use App\Mail\BookingStatusChangedMail;
 use App\Mail\DraftBookingSubmittedMail;
 use App\Models\Booking;
 use App\Models\BookingActivityLog;
@@ -291,6 +292,7 @@ class AdminBookingApprovalTest extends TestCase
 
     public function test_admin_can_update_a_confirmed_booking_group(): void
     {
+        Mail::fake();
         $admin = User::factory()->create(['site_role' => 'admin']);
         $guest = User::factory()->create();
         $areas = LivingArea::query()->take(2)->get();
@@ -323,10 +325,10 @@ class AdminBookingApprovalTest extends TestCase
             ->assertOk()
             ->assertSee('data-date-range-picker', false)
             ->assertSee('Arrival date')
-            ->assertSee('Departure date')
+            ->assertSee('Last night')
             ->assertDontSee('type="date"', false);
 
-        $response = $this->actingAs($admin)->patch(route('admin.bookings.update', 'editable-group'), [
+        $changes = [
             'living_area_ids' => $areas->pluck('id')->all(),
             'guest_name' => 'Updated Active Guest',
             'start_date' => '2027-01-08',
@@ -334,7 +336,8 @@ class AdminBookingApprovalTest extends TestCase
             'note' => 'Updated stay details.',
             'payment_method' => 'venmo',
             'payment_reference' => 'venmo-edit-1',
-        ]);
+        ];
+        $response = $this->actingAs($admin)->patch(route('admin.bookings.update', 'editable-group'), $changes);
 
         $response->assertRedirect(route('admin.index', absolute: false));
 
@@ -346,10 +349,18 @@ class AdminBookingApprovalTest extends TestCase
         $this->assertSame(0, Booking::query()->where('booking_group', 'editable-group')->where('status', Booking::STATUS_CANCELLED)->count());
         $this->assertSame(2, BookingActivityLog::query()->where('action', 'booking_updated')->count());
         $this->assertSame(0, BookingActivityLog::query()->where('action', 'booking_cancelled')->count());
+
+        $this->patch(route('admin.bookings.update', 'editable-group'), $changes)->assertRedirect();
+        Mail::assertNothingSent();
+        $this->deliverQueuedNotifications();
+        Mail::assertSent(BookingStatusChangedMail::class, 1);
+        Mail::assertSent(BookingStatusChangedMail::class, fn (BookingStatusChangedMail $mail) => $mail->hasTo($guest->email)
+            && $mail->dateRange === 'Jan 8, 2027 to Jan 10, 2027');
     }
 
     public function test_admin_can_cancel_a_confirmed_booking_group(): void
     {
+        Mail::fake();
         $admin = User::factory()->create(['site_role' => 'admin']);
         $guest = User::factory()->create();
         $areas = LivingArea::query()->take(2)->get();
@@ -377,6 +388,11 @@ class AdminBookingApprovalTest extends TestCase
 
         $this->assertSame(2, Booking::query()->where('booking_group', 'cancel-group')->where('status', Booking::STATUS_CANCELLED)->count());
         $this->assertSame(2, BookingActivityLog::query()->where('booking_group', 'cancel-group')->where('action', 'booking_cancelled')->count());
+
+        $this->deliverQueuedNotifications();
+        Mail::assertSent(BookingStatusChangedMail::class, fn (BookingStatusChangedMail $mail) => $mail->hasTo($guest->email)
+            && $mail->subjectLine === 'Your Thunderpoint stay was cancelled'
+            && $mail->areaNames === $areas->pluck('name')->all());
     }
 
     public function test_admin_screen_shows_inline_booking_history_details(): void

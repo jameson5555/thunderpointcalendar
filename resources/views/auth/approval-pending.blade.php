@@ -18,7 +18,7 @@
             @elseif ($declined)
                 If you think this was a mistake, contact the Thunder Point member who referred you or a Thunder Point administrator. Share the email you used to register and how you’re connected to Thunder Point.
             @else
-                Once an admin approves your account, you can sign in from the home page and open the calendar. If approval has already gone through, try signing in again.
+                We’ll email you when an admin approves your account. Then you can sign in and open the calendar.
             @endif
         </div>
 

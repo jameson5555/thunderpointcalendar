@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
-use App\Models\BookingActivityLog;
 use App\Services\BookingGroupService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -14,45 +14,36 @@ class AdminBookingCancelController extends Controller
 
     public function __invoke(Request $request, string $bookingGroup): RedirectResponse
     {
-        $user = $request->user();
+        $query = $this->manageableBookings($request, $bookingGroup)->where('status', Booking::STATUS_ACTIVE);
+        $bookings = $this->bookingGroups->closeBookings($query, $bookingGroup, $request->user(), Booking::STATUS_CANCELLED);
 
-        abort_unless($user?->canAccessAdmin(), 403);
-
-        $query = Booking::query()
-            ->where('booking_group', $bookingGroup)
-            ->where('status', Booking::STATUS_ACTIVE);
-
-        if (! $user->isAdmin()) {
-            $query->whereIn('living_area_id', $user->managedAreaIds());
-        }
-
-        $this->bookingGroups->withBookingLock(function () use ($query, $user): void {
-            $bookings = $query->get();
-            abort_if($bookings->isEmpty(), 404);
-            foreach ($bookings as $booking) {
-                $booking->forceFill([
-                    'status' => Booking::STATUS_CANCELLED,
-                    'cancelled_by' => $user->id,
-                    'cancelled_at' => now(),
-                ])->save();
-
-                BookingActivityLog::create([
-                    'booking_id' => $booking->id,
-                    'booking_group' => $booking->booking_group,
-                    'actor_id' => $user->id,
-                    'action' => 'booking_cancelled',
-                    'from_status' => Booking::STATUS_ACTIVE,
-                    'to_status' => Booking::STATUS_CANCELLED,
-                    'details' => [
-                        'living_area_id' => $booking->living_area_id,
-                        'guest_name' => $booking->guest_name,
-                    ],
-                ]);
-            }
-        });
+        abort_if($bookings->isEmpty(), 404);
 
         return redirect()
             ->route('admin.index')
             ->with('status', 'Confirmed stay cancelled.');
+    }
+
+    public function decline(Request $request, string $bookingGroup): RedirectResponse
+    {
+        $query = $this->manageableBookings($request, $bookingGroup)->where('status', Booking::STATUS_DRAFT);
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+
+        $declined = $this->bookingGroups->closeBookings($query, $bookingGroup, $request->user(), Booking::STATUS_DECLINED, $validated['reason']);
+
+        return redirect()->route('admin.index')->withFragment('booking-group-'.$bookingGroup)
+            ->with('status', $declined->isEmpty()
+                ? 'There are no pending areas to decline for this request.'
+                : 'Pending areas declined.');
+    }
+
+    private function manageableBookings(Request $request, string $bookingGroup): Builder
+    {
+        $user = $request->user();
+
+        abort_unless($user?->canAccessAdmin(), 403);
+
+        return Booking::query()->inGroup($bookingGroup)
+            ->when(! $user->isAdmin(), fn (Builder $query) => $query->whereIn('living_area_id', $user->managedAreaIds()));
     }
 }

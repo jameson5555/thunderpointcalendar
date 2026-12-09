@@ -25,7 +25,7 @@ class BookingWorkflowTest extends TestCase
         $this->seed(LivingAreaSeeder::class);
     }
 
-    public function test_dashboard_shows_separate_arrival_and_departure_fields(): void
+    public function test_dashboard_shows_separate_arrival_and_last_night_fields(): void
     {
         $user = User::factory()->create();
 
@@ -35,9 +35,9 @@ class BookingWorkflowTest extends TestCase
             ->assertSee('data-date-range-picker', false)
             ->assertSee('data-calendar-booking-form', false)
             ->assertSee('Arrival date')
-            ->assertSee('Departure date')
+            ->assertSee('Last night')
             ->assertSee('MM/DD/YYYY')
-            ->assertDontSee('Arrival selected; choose a departure date')
+            ->assertDontSee('Arrival selected. Choose the last night.')
             ->assertDontSee('Clear dates')
             ->assertDontSee('type="date"', false);
     }

@@ -4,16 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\AdminBookingUpdateRequest;
 use App\Models\Booking;
-use App\Models\BookingActivityLog;
 use App\Models\LivingArea;
 use App\Services\BookingGroupService;
 use Illuminate\Http\RedirectResponse;
 
 class AdminBookingUpdateController extends Controller
 {
-    public function __construct(private readonly BookingGroupService $bookingGroups)
-    {
-    }
+    public function __construct(private readonly BookingGroupService $bookingGroups) {}
 
     public function __invoke(AdminBookingUpdateRequest $request, string $bookingGroup): RedirectResponse
     {
@@ -21,12 +18,12 @@ class AdminBookingUpdateController extends Controller
         $validated = $request->validated();
 
         $groupBookings = Booking::query()
-            ->where('booking_group', $bookingGroup)
+            ->inGroup($bookingGroup)
+            ->open()
             ->get();
 
         abort_if($groupBookings->isEmpty(), 404);
         abort_unless($groupBookings->every(fn (Booking $booking) => $booking->status === Booking::STATUS_ACTIVE), 403);
-        $existingBookings = $groupBookings;
 
         $accessibleAreas = $user->isAdmin()
             ? LivingArea::query()->whereIn('id', $validated['living_area_ids'])->orderBy('display_order')->get()
@@ -35,7 +32,7 @@ class AdminBookingUpdateController extends Controller
         abort_if($accessibleAreas->count() !== count($validated['living_area_ids']), 403);
 
         if (! $user->isAdmin()) {
-            $existingAreaIds = $existingBookings->pluck('living_area_id')->unique();
+            $existingAreaIds = $groupBookings->pluck('living_area_id')->unique();
             $managedExistingAreaCount = $user->managedAreas()
                 ->whereIn('living_areas.id', $existingAreaIds)
                 ->count();
@@ -44,20 +41,6 @@ class AdminBookingUpdateController extends Controller
         }
 
         $updatedBookings = $this->bookingGroups->updateActive($user, $bookingGroup, $accessibleAreas, $validated);
-
-        foreach ($updatedBookings as $booking) {
-            BookingActivityLog::create([
-                'booking_id' => $booking->id,
-                'booking_group' => $booking->booking_group,
-                'actor_id' => $user->id,
-                'action' => 'booking_updated',
-                'to_status' => Booking::STATUS_ACTIVE,
-                'details' => [
-                    'living_area_id' => $booking->living_area_id,
-                    'guest_name' => $booking->guest_name,
-                ],
-            ]);
-        }
 
         return redirect()
             ->route(

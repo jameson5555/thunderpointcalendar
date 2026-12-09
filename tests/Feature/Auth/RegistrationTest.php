@@ -35,6 +35,7 @@ class RegistrationTest extends TestCase
         $response = $this->post('/register', [
             'name' => 'Test User',
             'email' => 'test@example.com',
+            'referral' => 'Avery Member',
             'password' => 'password',
             'password_confirmation' => 'password',
         ]);
@@ -52,6 +53,7 @@ class RegistrationTest extends TestCase
         $this->assertDatabaseHas('users', [
             'email' => 'test@example.com',
             'site_role' => 'standard',
+            'referral' => 'Avery Member',
         ]);
         $this->assertDatabaseHas('users', [
             'email' => 'test@example.com',
@@ -60,7 +62,8 @@ class RegistrationTest extends TestCase
 
         $this->deliverQueuedNotifications();
         Mail::assertSent(UserRegistrationPendingApprovalMail::class, 1);
-        Mail::assertSent(UserRegistrationPendingApprovalMail::class, fn (UserRegistrationPendingApprovalMail $mail) => $mail->hasTo($approvedAdmin->email));
+        Mail::assertSent(UserRegistrationPendingApprovalMail::class, fn (UserRegistrationPendingApprovalMail $mail) => $mail->hasTo($approvedAdmin->email)
+            && $mail->referral === 'Avery Member');
         Mail::assertNotSent(UserRegistrationPendingApprovalMail::class, fn (UserRegistrationPendingApprovalMail $mail) => $mail->hasTo('pending-admin@example.com'));
     }
 }

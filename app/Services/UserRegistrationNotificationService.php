@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Mail\UserAccountApprovedMail;
 use App\Mail\UserRegistrationPendingApprovalMail;
 use App\Models\User;
 
@@ -31,7 +32,13 @@ class UserRegistrationNotificationService
                 pendingUserEmail: $user->email,
                 registeredAt: $registeredAt,
                 adminUrl: $adminUrl,
+                referral: $user->referral,
             ));
         }
+    }
+
+    public function notifyAccountApproved(User $user): void
+    {
+        $this->delivery->queue($user->email, new UserAccountApprovedMail(route('login')));
     }
 }

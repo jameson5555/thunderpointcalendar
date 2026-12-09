@@ -32,12 +32,14 @@ class RegisteredUserController extends Controller
         $request->validateWithBag('register', [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
+            'referral' => ['nullable', 'string', 'max:255'],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
         $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
+            'referral' => $request->input('referral'),
             'password' => Hash::make($request->password),
             'site_role' => 'standard',
         ]);

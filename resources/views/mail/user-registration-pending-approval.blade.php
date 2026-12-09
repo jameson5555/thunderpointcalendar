@@ -3,6 +3,9 @@
 <p>
     Name: {{ $pendingUserName }}<br>
     Email: {{ $pendingUserEmail }}<br>
+    @if (filled($referral ?? null))
+        Referral: {{ $referral }}<br>
+    @endif
     Registered: {{ $registeredAt }}
 </p>
 

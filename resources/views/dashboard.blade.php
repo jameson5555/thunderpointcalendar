@@ -340,17 +340,17 @@
 
                     <div class="mt-5 space-y-4 sm:mt-6">
                         @forelse ($myBookings as $booking)
-                            <article class="tp-surface-subtle p-4 sm:p-5">
+                            <article id="your-booking-{{ $booking['group'] }}" class="tp-surface-subtle p-4 sm:p-5">
                                 <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                                     <div class="space-y-3">
                                         <div class="flex flex-wrap gap-2">
-                                            @foreach ($booking['areas'] as $areaName)
-                                                <span class="tp-chip border-transparent" style="background-color: {{ $livingAreaColorMap[$areaName]['background'] ?? 'var(--tp-brown-strong)' }}; color: {{ $livingAreaColorMap[$areaName]['foreground'] ?? '#fffdf5' }};">{{ $areaName }}</span>
+                                            @foreach ($booking['area_statuses'] as $areaStatus)
+                                                <x-booking-area-status :area="$areaStatus" :colors="$livingAreaColorMap[$areaStatus['name']] ?? []" :show-status="$booking['status'] === 'mixed'" />
                                             @endforeach
                                         </div>
                                         <div>
                                             <h3 class="tp-heading-item">{{ $booking['guest_name'] }}</h3>
-                                            <p class="mt-1 text-sm leading-6 text-[var(--tp-muted)]">{{ $booking['start_date']->format('M j, Y') }} to {{ $booking['end_date']->format('M j, Y') }}</p>
+                                            <p class="mt-1 text-sm leading-6 text-[var(--tp-muted)]">Nights of {{ $booking['start_date']->format('M j, Y') }} to {{ $booking['end_date']->format('M j, Y') }}</p>
                                             @if ($booking['note'])
                                                 <p class="mt-2 text-sm leading-6 text-[var(--tp-muted)]">{{ $booking['note'] }}</p>
                                             @endif
@@ -360,10 +360,10 @@
                                     <div class="min-w-56 space-y-2 rounded-[1rem] border border-[var(--tp-border)] bg-[var(--tp-surface)] p-4">
                                         <div class="flex items-center justify-between gap-2">
                                             <span class="tp-meta">Status</span>
-                                            <span class="text-xs font-semibold uppercase tracking-[0.16em] {{ $booking['status'] === 'active' ? 'text-[var(--tp-status)]' : 'rounded-full border border-dashed border-[var(--tp-border)] bg-[var(--tp-surface-muted)] px-3 py-2 text-[var(--tp-muted)]' }}">{{ ucfirst($booking['status']) }}</span>
+                                            <span class="text-xs font-semibold uppercase tracking-[0.16em] {{ $booking['status'] === 'active' ? 'text-[var(--tp-status)]' : 'rounded-full border border-dashed border-[var(--tp-border)] bg-[var(--tp-surface-muted)] px-3 py-2 text-[var(--tp-muted)]' }}">{{ \App\Models\Booking::statusLabel($booking['status']) }}</span>
                                         </div>
                                         <div class="flex items-center justify-between gap-2">
-                                            <span class="tp-meta">Amount</span>
+                                            <span class="tp-meta">{{ $booking['status'] === 'active' ? 'Amount' : 'Requested amount' }}</span>
                                             <span class="text-sm font-semibold text-[var(--tp-bark)]">${{ number_format(($booking['amount_cents'] ?? 0) / 100, 0) }}</span>
                                         </div>
                                         <div class="flex items-center justify-between gap-2">
@@ -372,6 +372,8 @@
                                         </div>
                                     </div>
                                 </div>
+
+                                <x-booking-decline-reasons :areas="$booking['area_statuses']" />
 
                                 @if ($booking['can_update_payment'])
                                     <form method="POST" action="{{ route('bookings.payment.update', $booking['group']) }}" class="mt-5 grid gap-4 border-t border-[var(--tp-border)] pt-5 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
@@ -389,6 +391,18 @@
 
                                         <x-primary-button class="justify-center">{{ __('Update Payment') }}</x-primary-button>
                                     </form>
+                                @endif
+
+                                @if ($booking['has_pending'])
+                                    <details class="mt-4 rounded-[1rem] border border-[var(--tp-border)] bg-[var(--tp-surface-raised)] px-4">
+                                        <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold text-[var(--tp-bark)]">Withdraw request</summary>
+                                        <form method="POST" action="{{ route('bookings.withdraw', $booking['group']) }}" class="space-y-3 pb-4">
+                                            @csrf
+                                            @method('PATCH')
+                                            <p class="text-sm text-[var(--tp-muted)]">{{ $booking['has_confirmed'] ? 'Your confirmed areas will stay booked.' : 'This request will be removed from the approval queue.' }}</p>
+                                            <x-primary-button>Withdraw pending areas</x-primary-button>
+                                        </form>
+                                    </details>
                                 @endif
                             </article>
                         @empty

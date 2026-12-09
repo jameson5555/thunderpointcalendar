@@ -5,6 +5,7 @@ use App\Models\Booking;
 use App\Models\LivingArea;
 use App\Models\User;
 use App\Services\BookingGroupService;
+use App\Services\BookingNotificationService;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
@@ -19,7 +20,7 @@ config(['app.env' => 'testing', 'database.default' => 'sqlite', 'database.connec
 DB::purge('sqlite');
 
 // Widen the check/write window so an unprotected implementation reliably races.
-$service = new class extends BookingGroupService
+$service = new class($app->make(BookingNotificationService::class)) extends BookingGroupService
 {
     public function ensureAreasAreAvailable(Collection $livingAreas, CarbonInterface|string $startDate, CarbonInterface|string $endDate, ?string $exceptBookingGroup = null): void
     {

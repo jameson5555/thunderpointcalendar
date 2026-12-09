@@ -36,7 +36,7 @@
     <div x-ref="positioningRoot" class="relative space-y-2">
     <div class="tp-date-fields">
         <div>
-            <x-input-label :for="$id.'_start_display'" value="Arrive" />
+            <x-input-label :for="$id.'_start_display'" value="Arrival date" />
             <div class="tp-date-control mt-1">
                 <input
                     x-ref="startDisplay"
@@ -72,7 +72,7 @@
         </div>
 
         <div>
-            <x-input-label :for="$id.'_end_display'" value="Depart" />
+            <x-input-label :for="$id.'_end_display'" value="Last night" />
             <div class="tp-date-control mt-1">
                 <input
                     x-ref="endDisplay"
@@ -80,7 +80,7 @@
                     type="text"
                     class="tp-date-range-input"
                     placeholder="MM/DD/YYYY"
-                    aria-label="Departure date"
+                    aria-label="Last night"
                     autocomplete="off"
                     inputmode="numeric"
                     aria-describedby="{{ $describedBy }}"
@@ -96,7 +96,7 @@
                     type="button"
                     class="tp-date-range-trigger"
                     @click="toggle('end')"
-                    aria-label="Choose departure date from calendar"
+                    aria-label="Choose last night from calendar"
                     aria-controls="{{ $pickerId }}"
                     :aria-expanded="(isOpen && activeField === 'end').toString()"
                 >
@@ -108,7 +108,10 @@
         </div>
     </div>
 
-    <p id="{{ $hintId }}" class="sr-only">Enter each date as MM/DD/YYYY, or use its calendar button.</p>
+    <p id="{{ $hintId }}" class="text-xs leading-5 text-[var(--tp-muted)]">
+        Your last night is included. Checkout is the following day.
+        <span class="sr-only">Enter each date as MM/DD/YYYY, or use its calendar button.</span>
+    </p>
 
     <div
         x-cloak

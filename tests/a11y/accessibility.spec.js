@@ -171,20 +171,20 @@ test('booking dialog and date picker contain focus and restore it on Escape', as
 
     await page.getByLabel('Boathouse').check();
     const arrivalInput = page.getByRole('textbox', { name: 'Arrival date' });
-    const departureInput = page.getByRole('textbox', { name: 'Departure date' });
+    const lastNightInput = page.getByRole('textbox', { name: 'Last night' });
     const [clickedYear, clickedMonth, clickedDay] = clickedDate.split('-');
     await expect(arrivalInput).toHaveValue(`${clickedMonth}/${clickedDay}/${clickedYear}`);
     await arrivalInput.fill('06/14/2030');
     await arrivalInput.press('Enter');
-    await departureInput.fill('06/18/2030');
-    await departureInput.press('Enter');
+    await lastNightInput.fill('06/18/2030');
+    await lastNightInput.press('Enter');
     await expect(page.locator('#calendar_booking_dates__client_error')).toContainText('unavailable');
 
     await arrivalInput.fill('06/10/2030');
     await arrivalInput.press('Enter');
-    await expect(departureInput).toBeFocused();
-    await departureInput.fill('06/12/2030');
-    await departureInput.press('Enter');
+    await expect(lastNightInput).toBeFocused();
+    await lastNightInput.fill('06/12/2030');
+    await lastNightInput.press('Enter');
 
     await page.getByRole('button', { name: 'Choose arrival date from calendar' }).click();
 
@@ -379,8 +379,8 @@ test('date picker stays within a narrow booking dialog', async ({ page }) => {
     expect(bookingDialogBox.x).toBeGreaterThanOrEqual(16);
     expect(bookingDialogBox.x + bookingDialogBox.width).toBeLessThanOrEqual(304);
     const mobileArrivalInputBox = await page.getByRole('textbox', { name: 'Arrival date' }).boundingBox();
-    const mobileDepartureInputBox = await page.getByRole('textbox', { name: 'Departure date' }).boundingBox();
-    expect(Math.abs(mobileArrivalInputBox.y - mobileDepartureInputBox.y)).toBeLessThanOrEqual(2);
+    const mobileLastNightInputBox = await page.getByRole('textbox', { name: 'Last night' }).boundingBox();
+    expect(Math.abs(mobileArrivalInputBox.y - mobileLastNightInputBox.y)).toBeLessThanOrEqual(2);
     await page.getByRole('button', { name: 'Choose arrival date from calendar' }).click();
 
     const picker = page.locator('#calendar_booking_dates__picker');
@@ -397,14 +397,49 @@ test('date picker stays within a narrow booking dialog', async ({ page }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Choose departure date from calendar' }).click();
+    await page.getByRole('button', { name: 'Choose last night from calendar' }).click();
     await expect(picker).toBeVisible();
-    const departurePickerBox = await picker.boundingBox();
-    const departureInputBox = await page.getByRole('textbox', { name: 'Departure date' }).boundingBox();
-    const departureControlBox = await page.locator('.tp-date-control').filter({ has: page.getByRole('textbox', { name: 'Departure date' }) }).boundingBox();
-    expect(Math.abs((departurePickerBox.x + departurePickerBox.width) - (departureControlBox.x + departureControlBox.width))).toBeLessThanOrEqual(2);
-    expect(departurePickerBox.y - (departureInputBox.y + departureInputBox.height)).toBeGreaterThanOrEqual(6);
-    expect(departurePickerBox.y - (departureInputBox.y + departureInputBox.height)).toBeLessThanOrEqual(12);
+    const lastNightPickerBox = await picker.boundingBox();
+    const lastNightInputBox = await page.getByRole('textbox', { name: 'Last night' }).boundingBox();
+    const lastNightControlBox = await page.locator('.tp-date-control').filter({ has: page.getByRole('textbox', { name: 'Last night' }) }).boundingBox();
+    expect(Math.abs((lastNightPickerBox.x + lastNightPickerBox.width) - (lastNightControlBox.x + lastNightControlBox.width))).toBeLessThanOrEqual(2);
+    expect(lastNightPickerBox.y - (lastNightInputBox.y + lastNightInputBox.height)).toBeGreaterThanOrEqual(6);
+    expect(lastNightPickerBox.y - (lastNightInputBox.y + lastNightInputBox.height)).toBeLessThanOrEqual(12);
+});
+
+test('booking request withdrawal and decline work with keyboard and screen-reader labels', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page, 'member@example.test');
+
+    for (const [name, day] of [['Withdrawal test guest', '12'], ['Decline test guest', '19']]) {
+        await page.goto('/dashboard?month=2030-07');
+        await page.locator(`[data-calendar-day][data-calendar-date="2030-07-${day}"]`).click();
+        await page.getByRole('checkbox', { name: 'Boathouse' }).check();
+        await page.getByRole('textbox', { name: 'Guest Name' }).fill(name);
+        await page.getByRole('textbox', { name: 'Last night' }).fill(`07/${day}/2030`);
+        await page.getByRole('button', { name: 'Submit booking' }).click();
+        await expect(page.locator('[data-your-bookings]').getByRole('heading', { name })).toBeVisible();
+    }
+
+    const withdrawal = page.locator('[data-your-bookings] article').filter({ hasText: 'Withdrawal test guest' });
+    await withdrawal.getByText('Withdraw request', { exact: true }).press('Enter');
+    await assertNoAxeViolations(page, 'open booking withdrawal');
+    await withdrawal.getByRole('button', { name: 'Withdraw pending areas' }).click();
+    await expect(withdrawal.getByText('Withdrawn', { exact: true })).toBeVisible();
+
+    await page.context().clearCookies();
+    await login(page);
+    await page.goto('/admin');
+    const decline = page.locator('article').filter({ hasText: 'Decline test guest' });
+    await decline.getByText('Decline pending areas', { exact: true }).press('Enter');
+    await decline.getByRole('textbox', { name: 'Reason to share with the member' }).fill('The Boathouse is closed for repairs.');
+    await assertNoAxeViolations(page, 'open booking decline');
+    await decline.getByRole('button', { name: 'Decline and notify member' }).click();
+    await expect(decline.getByText('Declined', { exact: true })).toBeVisible();
+
+    await page.context().clearCookies();
+    await login(page, 'member@example.test');
+    await expect(page.locator('[data-your-bookings]').getByText(/closed for repairs/)).toBeVisible();
 });
 
 test('approved text color pairs meet normal-text contrast', async () => {

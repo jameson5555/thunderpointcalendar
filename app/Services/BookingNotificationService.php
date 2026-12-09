@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mail\BookingApprovedMail;
+use App\Mail\BookingStatusChangedMail;
 use App\Mail\DraftBookingSubmittedMail;
 use App\Mail\DraftBookingUpdatedMail;
 use App\Models\Booking;
@@ -24,7 +25,7 @@ class BookingNotificationService
 
         $firstBooking = $bookings->first();
         $areaNames = $bookings->pluck('livingArea.name')->filter()->unique()->values();
-        $approvalUrl = route('admin.index', absolute: true).'#booking-group-'.$firstBooking->booking_group;
+        $approvalUrl = route('admin.index', absolute: true).'#booking-group-'.$firstBooking->groupKey();
         $paymentMethod = $this->paymentMethodLabel((string) $firstBooking->payment_method);
         $subject = sprintf('New Thunderpoint draft booking for %s', $areaNames->join(', '));
 
@@ -51,7 +52,7 @@ class BookingNotificationService
                 approvalUrl: $approvalUrl,
             ), [
                 'booking_id' => $firstBooking->id,
-                'booking_group' => $firstBooking->booking_group,
+                'booking_group' => $firstBooking->groupKey(),
                 'user_id' => $recipient->id,
                 'notification_type' => 'draft_submitted',
                 'recipient_email' => $recipient->email,
@@ -82,7 +83,7 @@ class BookingNotificationService
 
         $groupBookings = Booking::query()
             ->with('livingArea')
-            ->where('booking_group', $firstBooking->booking_group)
+            ->inGroup($firstBooking->groupKey())
             ->get();
 
         $approvedAreaNames = $approvedBookings->pluck('livingArea.name')->filter()->unique()->values();
@@ -92,7 +93,7 @@ class BookingNotificationService
             ->filter()
             ->unique()
             ->values();
-        $dashboardUrl = route('dashboard', absolute: true);
+        $dashboardUrl = route('dashboard').'#your-booking-'.$firstBooking->groupKey();
         $subject = sprintf('Thunderpoint booking update for %s', $firstBooking->guest_name);
 
         $this->delivery->queue($creator->email, new BookingApprovedMail(
@@ -102,9 +103,10 @@ class BookingNotificationService
             dateRange: $this->formatDateRange($firstBooking),
             approvedByName: $approver->name,
             dashboardUrl: $dashboardUrl,
+            allAreasApproved: $groupBookings->every(fn (Booking $booking) => $booking->status === Booking::STATUS_ACTIVE),
         ), [
             'booking_id' => $firstBooking->id,
-            'booking_group' => $firstBooking->booking_group,
+            'booking_group' => $firstBooking->groupKey(),
             'user_id' => $creator->id,
             'notification_type' => 'booking_approved',
             'recipient_email' => $creator->email,
@@ -116,6 +118,45 @@ class BookingNotificationService
                 'approved_by' => $approver->name,
                 'dashboard_url' => $dashboardUrl,
             ],
+        ]);
+    }
+
+    public function notifyStatusChange(Collection $bookings, string $change, ?string $reason = null): void
+    {
+        $bookings->loadMissing(['creator', 'livingArea']);
+        $first = $bookings->first();
+        $creator = $first->creator;
+
+        if (! $creator) {
+            return;
+        }
+
+        [$subject, $message] = match ($change) {
+            'booking_updated' => ['Your Thunderpoint stay was changed', 'Your confirmed stay was changed. The details below reflect the updated stay.'],
+            'booking_cancelled' => ['Your Thunderpoint stay was cancelled', 'Your confirmed stay was cancelled for the areas listed below.'],
+            'booking_declined' => ['Your Thunderpoint booking request was declined', 'Your request was declined for the areas listed below.'],
+        };
+        $areaNames = $bookings->pluck('livingArea.name')->filter()->unique()->values()->all();
+        $group = $first->groupKey();
+        $dashboardUrl = route('dashboard').'#your-booking-'.$group;
+
+        $this->delivery->queue($creator->email, new BookingStatusChangedMail(
+            subjectLine: $subject,
+            message: $message,
+            guestName: $first->guest_name,
+            areaNames: $areaNames,
+            dateRange: $this->formatDateRange($first),
+            dashboardUrl: $dashboardUrl,
+            reason: $reason,
+        ), [
+            'booking_id' => $first->id,
+            'booking_group' => $group,
+            'user_id' => $creator->id,
+            'notification_type' => $change,
+            'recipient_email' => $creator->email,
+            'recipient_name' => $creator->name,
+            'subject' => $subject,
+            'meta' => ['area_names' => $areaNames, 'dashboard_url' => $dashboardUrl],
         ]);
     }
 
@@ -134,7 +175,7 @@ class BookingNotificationService
             ->unique()
             ->values()
             ->all();
-        $approvalUrl = route('admin.index', absolute: true).'#booking-group-'.$firstBooking->booking_group;
+        $approvalUrl = route('admin.index', absolute: true).'#booking-group-'.$firstBooking->groupKey();
         $paymentMethod = $this->paymentMethodLabel((string) $firstBooking->payment_method);
         $subject = sprintf('Updated Thunderpoint draft booking for %s', $areaNames->join(', '));
         $previousDateRange = sprintf(
@@ -168,7 +209,7 @@ class BookingNotificationService
                 approvalUrl: $approvalUrl,
             ), [
                 'booking_id' => $firstBooking->id,
-                'booking_group' => $firstBooking->booking_group,
+                'booking_group' => $firstBooking->groupKey(),
                 'user_id' => $recipient->id,
                 'notification_type' => 'draft_updated',
                 'recipient_email' => $recipient->email,
