@@ -54,7 +54,10 @@ class AdminController extends Controller
             'bookingGroups' => $bookingGroups,
             'paymentMethods' => config('thunderpoint.payment_methods'),
             'pendingUsers' => $user->isAdmin()
-                ? User::query()->whereNull('approved_at')->orderBy('created_at')->get()
+                ? User::query()->pendingApproval()->orderBy('created_at')->get()
+                : collect(),
+            'declinedUsers' => $user->isAdmin()
+                ? User::query()->whereNotNull('declined_at')->latest('declined_at')->get()
                 : collect(),
             'users' => $user->isAdmin()
                 ? User::query()->whereNotNull('approved_at')->with('managedAreas')->orderBy('name')->get()

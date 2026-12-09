@@ -2,6 +2,7 @@
 
 return [
     'facebook_url' => env('THUNDERPOINT_FACEBOOK_URL', 'https://www.facebook.com/search/top?q=thunderpoint%20eastman'),
+    'approval_contact_email' => env('THUNDERPOINT_APPROVAL_CONTACT_EMAIL', 'jameson@thunderpoint.com'),
     'payment_methods' => [
         'pay_later' => 'Pay later',
         'paypal' => 'PayPal',

@@ -27,11 +27,17 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        if (! $request->user()?->isApproved()) {
+        $user = $request->user();
+
+        if (! $user->isApproved()) {
             Auth::guard('web')->logout();
 
             $request->session()->invalidate();
             $request->session()->regenerateToken();
+
+            if ($user->declined_at !== null) {
+                return redirect()->route('approval.pending')->with('approvalDeclined', true);
+            }
 
             return redirect()->route('approval.pending')
                 ->with('status', 'Your account is still waiting for approval.');

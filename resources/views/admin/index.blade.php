@@ -240,7 +240,7 @@
                 </div>
 
                 @if ($isAdminView)
-                    <section class="tp-surface tp-surface--guidance p-5">
+                    <section id="account-approvals" class="tp-surface tp-surface--guidance p-5">
                         <div>
                             <p class="tp-meta">User approvals</p>
                             <h3 class="mt-2 tp-heading-item">Pending account approvals</h3>
@@ -251,21 +251,29 @@
                             @forelse ($pendingUsers as $pendingUser)
                                 <article class="tp-surface-subtle p-4">
                                     <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                                        <div>
+                                        <div class="min-w-0 break-words">
                                             <div class="flex flex-wrap gap-2">
-                                                <span class="tp-chip border-transparent bg-[var(--tp-orange)] text-white">Pending</span>
+                                                <span class="tp-chip border-transparent bg-[var(--tp-orange)] text-[#17120f]">Pending</span>
                                             </div>
                                             <h4 class="mt-4 tp-heading-subitem">{{ $pendingUser->name }}</h4>
                                             <p class="mt-1 text-sm text-[var(--tp-muted)]">{{ $pendingUser->email }}</p>
                                             <p class="mt-2 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--tp-muted)]">Registered {{ optional($pendingUser->created_at)->format('M j, Y g:i a') }}</p>
                                         </div>
 
-                                        <form method="POST" action="{{ route('admin.users.approve', $pendingUser) }}" class="sm:min-w-[12rem]">
-                                            @csrf
-                                            @method('PATCH')
-
-                                            <x-primary-button class="w-full justify-center">{{ __('Approve User') }}</x-primary-button>
-                                        </form>
+                                        <div class="grid gap-2 sm:min-w-[12rem] sm:shrink-0">
+                                            <form method="POST" action="{{ route('admin.users.approve', $pendingUser) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <x-primary-button class="w-full">{{ __('Approve User') }}</x-primary-button>
+                                            </form>
+                                            <form method="POST" action="{{ route('admin.users.decline', $pendingUser) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit" class="min-h-11 w-full rounded-[0.95rem] border border-[var(--tp-border-strong)] px-4 py-2 text-sm font-semibold text-[var(--tp-bark)] hover:bg-[var(--tp-surface-muted)]" aria-label="Decline request from {{ $pendingUser->name }}">
+                                                    Decline request
+                                                </button>
+                                            </form>
+                                        </div>
                                     </div>
                                 </article>
                             @empty
@@ -274,6 +282,29 @@
                                 </div>
                             @endforelse
                         </div>
+
+                        @if ($declinedUsers->isNotEmpty())
+                            <details class="mt-5 rounded-[1rem] border border-[var(--tp-border)] bg-[var(--tp-surface-raised)] px-4">
+                                <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold text-[var(--tp-bark)]">Declined requests ({{ $declinedUsers->count() }})</summary>
+
+                                <ul class="divide-y divide-[var(--tp-border)] pb-2">
+                                    @foreach ($declinedUsers as $declinedUser)
+                                        <li class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                            <div class="min-w-0 break-words">
+                                                <p class="font-semibold text-[var(--tp-bark)]">{{ $declinedUser->name }}</p>
+                                                <p class="text-sm text-[var(--tp-muted)]">{{ $declinedUser->email }}</p>
+                                                <p class="text-sm text-[var(--tp-muted)]">Declined {{ $declinedUser->declined_at->format('M j, Y g:i a') }}</p>
+                                            </div>
+                                            <form method="POST" action="{{ route('admin.users.reopen', $declinedUser) }}" class="sm:shrink-0">
+                                                @csrf
+                                                @method('PATCH')
+                                                <x-secondary-button type="submit" class="w-full" aria-label="Return {{ $declinedUser->name }}'s request to pending">Return to pending</x-secondary-button>
+                                            </form>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </details>
+                        @endif
                     </section>
 
                     <section class="tp-surface tp-surface--settings p-5">

@@ -33,7 +33,8 @@ class AdminUserApprovalTest extends TestCase
             ->assertSee('Pending account approvals')
             ->assertSee($pendingUser->name)
             ->assertSee($pendingUser->email)
-            ->assertSee('Approve User');
+            ->assertSee('Approve User')
+            ->assertSee('Decline request');
     }
 
     public function test_admin_can_approve_a_pending_user(): void
@@ -57,7 +58,58 @@ class AdminUserApprovalTest extends TestCase
             ->assertSee('No pending users right now.');
     }
 
-    public function test_non_admin_users_cannot_approve_pending_users(): void
+    public function test_admin_can_decline_and_reopen_an_account_request(): void
+    {
+        $admin = User::factory()->create(['site_role' => 'admin']);
+        $pendingUser = User::factory()->pendingApproval()->create();
+
+        $this->actingAs($admin)
+            ->patch(route('admin.users.decline', $pendingUser))
+            ->assertRedirect(route('admin.index').'#account-approvals');
+
+        $pendingUser->refresh();
+        $this->assertNotNull($pendingUser->declined_at);
+        $this->assertNull($pendingUser->approved_at);
+
+        $this->get(route('admin.index'))
+            ->assertOk()
+            ->assertSee('No pending users right now.')
+            ->assertSee('Declined requests (1)')
+            ->assertSee($pendingUser->email)
+            ->assertSee('Return to pending');
+
+        $this->patch(route('admin.users.approve', $pendingUser))
+            ->assertSessionHas('status', 'Return the declined request from '.$pendingUser->name.' to pending before approving it.');
+
+        $this->assertNull($pendingUser->fresh()->approved_at);
+
+        $this->patch(route('admin.users.reopen', $pendingUser))
+            ->assertRedirect(route('admin.index').'#account-approvals');
+
+        $this->assertNull($pendingUser->fresh()->declined_at);
+        $this->get(route('admin.index'))
+            ->assertSee('Decline request from '.$pendingUser->name)
+            ->assertDontSee('Declined requests');
+
+        $this->patch(route('admin.users.approve', $pendingUser))->assertRedirect();
+        $this->assertNotNull($pendingUser->fresh()->approved_at);
+    }
+
+    public function test_an_approved_user_cannot_be_declined_as_a_pending_request(): void
+    {
+        $admin = User::factory()->create(['site_role' => 'admin']);
+        $approvedUser = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->patch(route('admin.users.decline', $approvedUser))
+            ->assertSessionHas('status', 'Only pending requests can be declined. The request from '.$approvedUser->name.' has already been reviewed.');
+
+        $approvedUser->refresh();
+        $this->assertNotNull($approvedUser->approved_at);
+        $this->assertNull($approvedUser->declined_at);
+    }
+
+    public function test_non_admin_users_cannot_review_account_requests(): void
     {
         $poobah = User::factory()->create();
         $managedArea = LivingArea::query()->firstOrFail();
@@ -67,6 +119,9 @@ class AdminUserApprovalTest extends TestCase
         $this->actingAs($poobah)
             ->patch(route('admin.users.approve', $pendingUser))
             ->assertForbidden();
+
+        $this->patch(route('admin.users.decline', $pendingUser))->assertForbidden();
+        $this->patch(route('admin.users.reopen', $pendingUser))->assertForbidden();
 
         $this->assertNull($pendingUser->fresh()->approved_at);
     }

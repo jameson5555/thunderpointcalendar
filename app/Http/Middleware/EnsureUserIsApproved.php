@@ -10,8 +10,11 @@ class EnsureUserIsApproved
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $request->user()?->isApproved()) {
-            return redirect()->route('approval.pending');
+        $user = $request->user();
+
+        if (! $user?->isApproved()) {
+            return redirect()->route('approval.pending')
+                ->with('approvalDeclined', $user?->declined_at !== null);
         }
 
         return $next($request);

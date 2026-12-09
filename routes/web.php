@@ -33,6 +33,8 @@ Route::middleware(['auth', 'approved'])->group(function () {
     Route::patch('/admin/bookings/{bookingGroup}/cancel', AdminBookingCancelController::class)->name('admin.bookings.cancel');
     Route::patch('/admin/bookings/{bookingGroup}/approve', AdminBookingApprovalController::class)->name('admin.bookings.approve');
     Route::patch('/admin/users/{user}/approve', AdminUserApprovalController::class)->name('admin.users.approve');
+    Route::patch('/admin/users/{user}/decline', [AdminUserApprovalController::class, 'decline'])->name('admin.users.decline');
+    Route::patch('/admin/users/{user}/reopen', [AdminUserApprovalController::class, 'reopen'])->name('admin.users.reopen');
     Route::patch('/admin/living-areas/{livingArea}', LivingAreaSettingsController::class)->name('admin.living-areas.update');
     Route::patch('/admin/living-areas/{livingArea}/managers/{user}', LivingAreaManagerController::class)->name('admin.living-areas.managers.update');
 

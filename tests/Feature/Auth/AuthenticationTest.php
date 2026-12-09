@@ -42,6 +42,49 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_declined_applicants_see_the_decision_after_entering_valid_credentials(): void
+    {
+        config(['thunderpoint.approval_contact_email' => null]);
+        $user = User::factory()->pendingApproval()->create();
+        $user->forceFill(['declined_at' => now()])->save();
+
+        $this->get(route('approval.pending'))
+            ->assertSee('Approval pending')
+            ->assertDontSee('Account request declined');
+
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'wrong-password',
+        ])->assertSessionMissing('approvalDeclined');
+
+        $this->followingRedirects()->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertOk()
+            ->assertSee('Account request declined')
+            ->assertSee('Thunder Point member who referred you')
+            ->assertDontSee('Approval pending');
+
+        $this->assertGuest();
+        $this->get(route('dashboard'))->assertRedirect(route('login'));
+    }
+
+    public function test_declined_applicants_can_see_the_configured_contact_address(): void
+    {
+        config(['thunderpoint.approval_contact_email' => 'approvals@example.test']);
+        $user = User::factory()->pendingApproval()->create();
+        $user->forceFill(['declined_at' => now()])->save();
+
+        $this->get(route('approval.pending'))->assertDontSee('approvals@example.test');
+
+        $this->followingRedirects()->post('/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertSee('mailto:approvals@example.test');
+
+        $this->assertGuest();
+    }
+
     public function test_users_can_logout(): void
     {
         $user = User::factory()->create();
