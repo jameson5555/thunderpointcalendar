@@ -373,8 +373,12 @@ test('mobile install action is hidden in standalone display mode', async ({ page
 test('date picker stays within a narrow booking dialog', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await login(page);
-    await page.locator('[data-calendar-day][aria-label^="Create booking starting"]').first().click();
+    // Exercise the layout when the longer label wraps, even with narrower local fonts.
+    await page.addStyleTag({ content: '.tp-date-fields > div:first-child label { max-inline-size: min-content; }' });
     const bookingDialogPanel = page.locator('[data-calendar-modal] > [x-ref="dialog"]');
+    await bookingDialogPanel.waitFor({ state: 'attached' });
+    await page.locator('[data-calendar-day][aria-label^="Create booking starting"]').first().click();
+    await expect(bookingDialogPanel).toBeVisible();
     const bookingDialogBox = await bookingDialogPanel.boundingBox();
     expect(bookingDialogBox.x).toBeGreaterThanOrEqual(16);
     expect(bookingDialogBox.x + bookingDialogBox.width).toBeLessThanOrEqual(304);
